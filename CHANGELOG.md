@@ -6,6 +6,32 @@ le reste.
 
 ---
 
+## 0.24.5
+
+### Retiré — une citation attribuée à Wave qui ne venait pas de Wave
+
+Depuis la 0.23.0, `CONTRIBUTING.md` écrivait : « Wave n'a aucun bac à sable. Sa
+documentation est nette : *There is no sandbox environment. All calls hit
+production.* »
+
+La phrase n'est dans aucune des quatre pages lues le 1er octobre 2026 sur
+`docs.wave.com` — business, checkout, webhook, payout. Elle se trouve, mot pour
+mot, dans le guide de rédaction du plugin d'afrotools, où elle illustre ce
+qu'est un **bon piège** à écrire. Elle a été recopiée comme si Wave l'avait
+écrite.
+
+Le fond tient, à un mot près : aucune de ces pages ne mentionne de bac à sable ni
+de mode test, et la seule URL de base est celle de production. **Mais « pas de
+bac à sable documenté » n'est pas « pas de bac à sable »** — c'est une
+affirmation négative, et la page la dit maintenant pour ce qu'elle est : lue, à
+une date, dans des pages nommées.
+
+Une seconde phrase disait plus que le vrai : « l'éprouver veut dire déplacer de
+l'argent réel ». Créer puis expirer une session de paiement ne déplace rien ;
+c'est payer qui coûte.
+
+---
+
 ## 0.24.4
 
 ### Retiré — « `reconcilier` achète du temps avec ce montant » était faux

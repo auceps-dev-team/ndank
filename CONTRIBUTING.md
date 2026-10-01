@@ -121,9 +121,17 @@ Deux choses à savoir avant de vous lancer :
 - **lomi. et Bictorys les couvrent déjà tous les quatre.** Un marchand qui veut
   Wave aujourd'hui passe par un agrégateur. Un adaptateur direct se justifie par
   les frais, pas par la couverture ;
-- **Wave n'a aucun bac à sable.** Sa documentation est nette : *« There is no
-  sandbox environment. All calls hit production. »* L'éprouver veut dire déplacer
-  de l'argent réel, et c'est à peser avant de commencer.
+- **Wave n'a pas de bac à sable documenté.** Lu le 1er octobre 2026 dans quatre
+  pages de `docs.wave.com` (business, checkout, webhook, payout) : aucune ne
+  mentionne de bac à sable ni de mode test, et la seule URL de base est celle de
+  production. Une clé Wave est donc une clé de production. Créer puis expirer une
+  session de paiement ne déplace rien ; c'est **payer** qui coûte, et c'est à
+  peser avant de commencer.
+
+  Cette ligne citait jusqu'à la 0.24.5 une phrase présentée comme venant de la
+  documentation de Wave — *« There is no sandbox environment. All calls hit
+  production. »* Elle n'en vient pas : c'est un exemple du guide de rédaction
+  du plugin d'afrotools.
 
 ---
 
