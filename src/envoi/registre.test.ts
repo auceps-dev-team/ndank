@@ -73,6 +73,36 @@ describe("la configuration d'une passerelle", () => {
     expect(transporteurPush("expo", {}, RIEN).nom).toBe("expo");
   });
 
+  it("construit Africa's Talking sans expéditeur, et lui passe l'indicatif", async () => {
+    expect(champsManquants("africastalking", { utilisateur: "sandbox" })).toEqual(["cleApi"]);
+
+    const vues: string[] = [];
+    const at = transporteurSms(
+      "africastalking",
+      { utilisateur: "sandbox", cleApi: "k", indicatifParDefaut: "225" },
+      async (r) => {
+        vues.push(`${r.url} ${new URLSearchParams(r.corps!).get("to")}`);
+        return {
+          statut: 201,
+          corps: JSON.stringify({
+            SMSMessageData: { Recipients: [{ statusCode: 101, messageId: "ATXid_1" }] },
+          }),
+        };
+      },
+    );
+
+    expect(at.nom).toBe("africastalking");
+    const ou = { nom: null, courriel: null, telephone: "07 00 00 00 00", appareils: [] };
+    expect(at.disponible!(ou)).toBe(true);
+    expect(await at.envoyer(ou, { texte: "x", segments: 1, perdus: [], tronque: false })).toEqual({
+      parti: true,
+      reference: "ATXid_1",
+    });
+    expect(vues).toEqual([
+      "https://api.sandbox.africastalking.com/version1/messaging +2250700000000",
+    ]);
+  });
+
   it("rend une fondation pour ce qui n'est pas branché, sans lever tout de suite", () => {
     // Elle se construit, elle se dit indisponible, et elle explique si l'on
     // force. C'est ce qui permet à un hôte de câbler sa configuration complète
@@ -162,6 +192,7 @@ describe("le catalogue", () => {
       .map((l) => l.nom);
 
     expect(branchees.sort()).toEqual([
+      "africastalking",
       "brevo",
       "expo",
       "passerelle-android",

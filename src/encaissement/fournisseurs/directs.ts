@@ -14,7 +14,7 @@ import {
  * s'agit de deux choses utiles tout de suite :
  *
  *   — **fixer la surface de configuration.** Un hôte qui prévoit de brancher
- *     Wave dans trois mois sait dès aujourd'hui quels champs il devra obtenir
+ *     Orange dans trois mois sait dès aujourd'hui quels champs il devra obtenir
  *     de son opérateur, et peut ouvrir les comptes en conséquence. C'est la
  *     partie longue — un compte marchand met des semaines, pas des heures ;
  *
@@ -62,18 +62,8 @@ export const FONDATIONS: readonly Fondation[] = [
       "Particularité à ne pas oublier : l'abonné doit d'abord composer un code " +
       "USSD pour obtenir un mot de passe à usage unique, à chaque paiement.",
   },
-  {
-    nom: "wave",
-    pays: ["SN", "CI", "ML", "BF"],
-    devises: ["XOF"],
-    champs: ["cleApi", "secretWebhook"],
-    aObtenir:
-      "Compte marchand Wave Business, puis clé d'API. Wave expose une API de " +
-      "sessions de paiement qui rend une URL de lancement, et signe ses " +
-      "webhooks — c'est l'opérateur direct le plus proche d'un agrégateur dans " +
-      "son ergonomie. Les chemins exacts et la forme de la signature restent à " +
-      "confirmer auprès de leur documentation marchande.",
-  },
+  // Wave a quitté cette liste en 0.26.0 : il a son adaptateur, `wave.ts`,
+  // écrit d'après sa documentation et jamais appelé.
   {
     nom: "moov",
     pays: ["CI", "BJ", "TG", "BF", "ML", "NE"],

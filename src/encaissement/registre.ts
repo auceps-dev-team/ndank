@@ -4,6 +4,8 @@ import { CHAMPS_BICTORYS, bictorys } from "./fournisseurs/bictorys";
 import { CHAMPS_LOMI, lomi } from "./fournisseurs/lomi";
 import { CHAMPS_MTN, mtn } from "./fournisseurs/mtn";
 import { CHAMPS_PAYSTACK, paystack } from "./fournisseurs/paystack";
+import { CHAMPS_SASPAY, saspay } from "./fournisseurs/saspay";
+import { CHAMPS_WAVE, wave } from "./fournisseurs/wave";
 import { PAR_NOM, fondation } from "./fournisseurs/directs";
 
 /**
@@ -46,6 +48,7 @@ export type NomFournisseur =
   | "paystack"
   | "lomi"
   | "bictorys"
+  | "saspay"
   | "mtn"
   | "orange"
   | "wave"
@@ -61,9 +64,10 @@ export const CHAMPS_REQUIS: Readonly<Record<NomFournisseur, readonly string[]>> 
   paystack: CHAMPS_PAYSTACK,
   lomi: CHAMPS_LOMI,
   bictorys: CHAMPS_BICTORYS,
+  saspay: CHAMPS_SASPAY,
   mtn: CHAMPS_MTN,
   orange: PAR_NOM["orange"]!.champs,
-  wave: PAR_NOM["wave"]!.champs,
+  wave: CHAMPS_WAVE,
   moov: PAR_NOM["moov"]!.champs,
   djamo: PAR_NOM["djamo"]!.champs,
 };
@@ -168,6 +172,16 @@ export function fournisseur(
         http,
       });
 
+    case "saspay":
+      // Branché en 0.27.0. `production` choisit l'adresse, et la clé doit
+      // s'accorder avec elle : voir l'en-tête de `fournisseurs/saspay.ts`.
+      return saspay({
+        cleSecrete: s("cleSecrete"),
+        secretWebhook: s("secretWebhook"),
+        production: identifiants["production"] === true,
+        http,
+      });
+
     case "mtn":
       return mtn({
         utilisateurApi: s("utilisateurApi"),
@@ -178,8 +192,23 @@ export function fournisseur(
         http,
       });
 
+    case "wave":
+      // Branché en 0.26.0, mais jamais appelé : Wave ne documente aucun bac à
+      // sable. Voir l'en-tête de `fournisseurs/wave.ts`.
+      return wave({
+        cleApi: s("cleApi"),
+        secretWebhook: s("secretWebhook"),
+        secretSignature:
+          typeof identifiants["secretSignature"] === "string" &&
+          identifiants["secretSignature"] !== ""
+            ? identifiants["secretSignature"]
+            : undefined,
+        production: identifiants["production"] === true,
+        http,
+      });
+
     default:
-      // Les quatre autres ne sont pas branchés. La fondation lève un message
+      // Les trois autres ne sont pas branchés. La fondation lève un message
       // qui nomme l'opérateur et ce qu'il reste à obtenir.
       return fondation(PAR_NOM[nom]!, { http });
   }
@@ -199,7 +228,15 @@ export function catalogue(): {
   champs: readonly string[];
   devises: readonly string[];
 }[] {
-  const branches = new Set<NomFournisseur>(["flutterwave", "paystack", "lomi", "bictorys", "mtn"]);
+  const branches = new Set<NomFournisseur>([
+    "flutterwave",
+    "paystack",
+    "lomi",
+    "bictorys",
+    "saspay",
+    "mtn",
+    "wave",
+  ]);
 
   return (Object.keys(CHAMPS_REQUIS) as NomFournisseur[]).map((nom) => ({
     nom,

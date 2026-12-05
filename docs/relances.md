@@ -36,7 +36,7 @@ permet de démarrer avec un seul canal.
 | Canal | Livrées | Fondations |
 |---|---|---|
 | Courriel | `resend`, `brevo` | — |
-| SMS | `twilio` | `orange-sms`, `africastalking` |
+| SMS | `twilio`, `passerelle-android`, `africastalking` | `orange-sms` |
 | Notification | `expo` | `fcm`, `webpush` |
 
 ## Vérifier au démarrage, pas au troisième jour

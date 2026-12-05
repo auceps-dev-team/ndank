@@ -6,6 +6,368 @@ le reste.
 
 ---
 
+## 0.28.0
+
+Deux montées majeures d'outillage — Vitest 3 → 5, Prisma 6 → 7 — et une
+question tranchée par la mesure : un hôte en Prisma 7 peut-il brancher le
+niveau 2 ? Oui, sans conversion ; et c'est désormais vérifié à chaque passage
+de la CI, pas seulement affirmé.
+
+### Changé — Vitest 5.1.2
+
+Les deux guides de migration lus à leur source, `docs/guide/migration` du dépôt
+de Vitest aux étiquettes `v4.1.12` et `v5.1.2`. Ce qui pouvait toucher Ndank a
+été cherché dans le dépôt, et rien ne l'a touché :
+
+- `dist/` n'est plus exclu par défaut depuis Vitest 4 — la suite compte
+  toujours 42 fichiers, aucun n'en vient ;
+- `clearMocks` est actif par défaut, les assertions asynchrones non attendues
+  échouent, `toThrow("")` change de sens — le dépôt n'emploie aucun espion, et
+  ses `rejects` sont tous attendus ;
+- les horloges factices, seule API de simulation employée, ne portent que sur
+  `Date`.
+
+Vitest 5 exige Node 22.12 ; la CI tourne en Node 22. Il tire Vite 8, dont les
+binaires natifs par plateforme sont bien dans le verrou pour Linux — un verrou
+fait sous Windows peut les omettre, c'est vérifié.
+
+**Ce qui a changé pour qui lance les tests** : `--poolOptions` n'existe plus.
+Pour borner les processus, `--maxWorkers=2`. Mesuré : l'ancienne forme lève
+« Unknown option `--poolOptions` » — un échec franc, pas un réglage ignoré.
+
+### Changé — Prisma 7.10.1, et le schéma validé par les deux versions
+
+Le guide `upgrade-prisma-orm/v7` lu à sa source (dépôt `prisma/docs`, commit
+`9d9e2cf` du 26 novembre 2026). Il dit les champs `url` du `datasource`
+« deprecated » ; le CLI dit autre chose. Mesuré le 5 décembre 2026 :
+
+| Bloc `datasource` | Prisma 6.19.3 | Prisma 7.10.1 |
+|---|---|---|
+| avec `url` | valide | refusé — « no longer supported in schema files » |
+| sans `url` | refusé — « Argument "url" is missing » | valide |
+
+**Aucun bloc ne passe les deux.** Les modèles, eux, passent les deux — et ce
+sont eux seuls que les hôtes recopient, à la suite de leur propre schéma. Le
+fichier livré est donc écrit pour Prisma 7, sans `url` ; `npm run schema` le
+valide avec Prisma 7, puis en valide une copie, `url` ajoutée, avec Prisma 6,
+gardé en dépendance de développement sous l'alias `prisma6`. Baobart et Ndank
+App sont en Prisma 6 : les modèles qu'ils recopient restent vérifiés pour eux.
+
+Les deux CLI déclarent le même binaire `prisma` ; le script appelle chacune par
+son chemin, pour ne pas dépendre de celle que npm lie en dernier.
+
+### Ajouté — `npm run epreuve-prisma` : un vrai client Prisma 7, passé au niveau 2
+
+`src/prisma/client.ts` affirmait que l'hôte passe « son `PrismaClient` — qui la
+satisfait structurellement ». Vrai en Prisma 6, constaté dans Baobart. Pour
+Prisma 7 — un autre générateur, un dossier de sortie obligatoire, un adaptateur
+de pilote —, rien ne le vérifiait : c'était un souvenir.
+
+Le script génère un client Prisma 7 depuis nos modèles, avec le générateur
+`prisma-client`, et fait compiler ce qu'un hôte écrit : `portsPrisma`,
+`journalPrisma` et `signauxPrisma` importés **par le nom du paquet**, donc
+depuis `dist/`. Et un témoin, privé de la table `versement`, qui doit être
+refusé — sans lui, un contrôle qui accepterait tout passerait pour un contrôle
+qui réussit. Il tourne dans la CI, après la construction.
+
+`@prisma/client` entre en dépendance de développement pour cela ;
+`dependencies` reste vide.
+
+### Pas fait — Ndank App reste en Prisma 6 et Vitest 3
+
+C'est un autre dépôt, et Prisma 7 y change davantage : un adaptateur de pilote
+pour construire le client, le chargement des variables d'environnement, un
+`prisma.config.ts`. Rien ne l'y oblige : il lit la 0.28.0 et son typecheck
+passe.
+
+### Ce qui reste ouvert
+
+L'épreuve Prisma 7 vérifie les **types**. Un client Prisma 7 contre un vrai
+PostgreSQL — la requête `groupBy`, le filtre JSON de `signauxPrisma`, le client
+transactionnel — n'a pas tourné. Le guide prévient que les délais de connexion
+changent avec l'adaptateur de pilote ; c'est chez l'hôte qu'il faudra le voir.
+
+### La fiche de cette version
+
+| | |
+|---|---|
+| **Périmètre** | Vitest 5 et Prisma 7 dans Ndank ; la compatibilité du schéma livré avec les deux versions de Prisma qu'emploient les hôtes ; celle du niveau 2 avec un client Prisma 7. |
+| **Matière brute** | Les dist-tags npm, lus le 5 décembre 2026 — celui de Prisma, `latest`, pointait sur une 8.0.0-rc, d'où le choix explicite de 7.10.1 ; les deux guides Vitest et le guide Prisma 7 dans leurs dépôts ; le schéma livré, passé aux deux CLI avant tout changement. |
+| **Mode opératoire** | Mesurer avant de décider, dans un dossier jetable ; chaque rupture des guides cherchée dans le dépôt ; une montée à la fois ; suite complète une fois ; `schema` avec les deux Prisma ; `tsc` ; `dist-a-jour` ; `epreuve-paquet` ; `epreuve-prisma` avec son témoin ; Ndank App par le nom du paquet, puis son typecheck. |
+| **Preuve** | Mesuré le 5 décembre 2026 : 961 tests sur 961 dans 42 fichiers sous Vitest 5.1.2 ; modèles valides sous Prisma 7.10.1 et 6.19.3 ; un client Prisma 7 accepté par les trois points d'entrée, le témoin refusé ; 34 chemins en ESM et en CJS ; Ndank App lit la 0.28.0 et son typecheck passe. **Manque** : la CI GitHub, qui ne tournera qu'au push ; un client Prisma 7 contre une vraie base. |
+
+---
+
+## 0.27.0
+
+Un septième adaptateur de paiement, **SasPay**, et une sixième passerelle
+d'envoi, **Africa's Talking**. Les deux ont un vrai bac à sable, et chacun a son
+script pour s'y éprouver. Aucun des deux ne l'a encore fait.
+
+### Ajouté — SasPay, un agrégateur qui a un bac à sable séparé
+
+`src/encaissement/fournisseurs/saspay.ts`. Douze devises, dont XOF et XAF, par
+un checkout hébergé.
+
+Écrit d'après la documentation de SasPay et son `openapi.json`, lus le
+5 décembre 2026, et les fiches `afrotools` — celles du checkout vérifiées en bac
+à sable par un tiers le 16 novembre 2026, celle du webhook le 23.
+
+Ce qu'il fait, et d'où vient chaque choix :
+
+- **L'adresse vient de `production`, jamais de la clé.** Lu dans leur page du
+  bac à sable : une clé `sk_test_` appelée sur l'adresse de production « y traite
+  de l'argent réel ». L'adaptateur refuse donc les deux mélanges — `sk_live_`
+  sans `production: true`, `sk_test_` avec.
+- **Il cherche avant de créer.** Leur page de création le dit elle-même :
+  « `Idempotency-Key` n'est pas pris en charge sur cet endpoint ». Leur liste ne
+  se filtre ni par référence ni par métadonnée : l'adaptateur pose
+  `metadata.ndank_reference`, puis balaie les sessions payées et ouvertes, trois
+  pages de cent au plus pour chacune. Une session payée n'est pas refaite ; une
+  ouverte est reprise si elle porte le même montant, la même devise, et
+  n'expire pas dans les deux minutes.
+- **`REUSSI` exige `PAID` et une transaction `SUCCESS`.** Une session payée dont
+  la transaction dirait autre chose reste `INCONNU`, et le brut part au journal.
+- **C'est l'identifiant de la transaction qui déduplique.** Le webhook ne porte
+  que lui ; `constater` rend donc le même, et non celui de la session. Sinon un
+  paiement confirmé par les deux chemins serait crédité deux fois.
+- **Le montant est `amount`, pas `charged` ni `net_amount`**, malgré leur
+  conseil : Ndank demande si l'abonné a payé le prix, pas ce que le marchand
+  encaisse.
+- **Il ignore les retraits, et non tout ce qui n'est pas un paiement.** Leur
+  documentation appelle le type d'un encaissement `PAIEMENT` à un endroit et
+  `PAYIN` à un autre. Une liste blanche sur l'un aurait ignoré, en silence, tous
+  les webhooks typés de l'autre — le succès qui chuchote. L'adaptateur écarte
+  donc `RETRAIT` et `PAYOUT`, et lit le reste.
+- **Il vérifie la signature** — HMAC-SHA256 de l'horodatage et du corps, cinq
+  minutes de dérive, en-têtes lus sans égard à la casse, hexadécimal majuscule
+  accepté — et refuse un secret vide, même face à un HMAC qui correspondrait.
+
+54 tests, contre un faux qui rend l'enveloppe `{success, data}` de leur API.
+**Trente-cinq mutations du code les font toutes échouer.** La première passe en
+a laissé survivre trois — une pagination sans borne, un secret vide accepté, un
+`200` portant `success: false` lu comme un succès. Trois tests ont été ajoutés.
+
+### Ajouté — `npm run bac-a-sable-saspay`
+
+Il ne parle qu'à `sandbox-api.saspay.me`, et refuse toute autre adresse avant le
+réseau. Il crée deux sessions, les retrouve, les relit, les annule en sortant,
+et tranche ce que la documentation ne dit pas : **la liste renvoie-t-elle notre
+`metadata`**, et **dans quel ordre** rend-elle les sessions. En second passage,
+après un paiement fait à la main avec un numéro qui finit par `0`, il constate,
+puis lit le journal de livraison des webhooks pour comparer **le `data.id` du
+webhook au `transaction_id` du constat**.
+
+**Il n'a tourné que contre un faux**, dans sept cas : nominal, liste sans
+`metadata`, ordre inverse, session gardée ouverte, journal avec ou sans
+`metadata`, journal vide, identifiants différents. Chaque défaut injecté sort
+en `✗` ou en `·`, jamais en `✓`, et aucune session n'est restée ouverte.
+
+### Ajouté — Africa's Talking, d'après le code de leur SDK
+
+`src/envoi/transporteurs/africastalking.ts`. C'était une fondation ; elle est
+branchée.
+
+Leur documentation est une application Vue : la page téléchargée est une
+coquille vide, et son silence ne prouve rien. Le transporteur repose donc sur
+leur **SDK Node officiel** (`africastalking-node.js`, commit `68449f9` du
+9 octobre 2026), deux articles de leur centre d'aide, et la fiche `afrotools`
+vérifiée en bac à sable par un tiers le 29 octobre 2026.
+
+- **L'ancienne adresse, `/version1/messaging`**, parce que c'est la seule qui a
+  un bac à sable. Leur propre SDK ne l'a pas encore quittée : « TO DO -> once
+  the sandbox for new bulk SMS is live ».
+- **Le nom d'utilisateur choisit l'adresse.** `sandbox` va au bac à sable, tout
+  autre nom en production : un seul réglage.
+- **Un code de refus lève, avec son nom.** 402, l'expéditeur n'est pas validé
+  pour ce pays ; 405, le solde est vide ; 401, le contrôle des risques. Rendre
+  `parti: false` en silence aurait compté un `injoignable` de plus, et
+  personne n'aurait su qu'il suffisait de recharger le compte.
+- **Le 409 du Nigeria se lit malgré son statut**, et son `messageId: "None"`
+  n'est pas gardé comme identifiant.
+- **Le `%` devient « pour cent ».** Lu dans leur centre d'aide : ce caractère
+  fait échouer des messages **à la livraison**, après un envoi accepté. Un nom
+  d'offre « Pass -50% » aurait suffi à perdre la relance sans que rien ne le
+  dise. Le `%` d'un lien encodé reste.
+- **`expediteur` devient facultatif.** La fondation l'exigeait ; Africa's
+  Talking ne l'exige pas, et envoie alors sous `AFRICASTKNG`.
+
+31 tests ; **vingt-quatre mutations, toutes tuées** du premier coup.
+
+### Ajouté — `npm run bac-a-sable-africastalking`
+
+Il force le nom `sandbox` et refuse toute autre adresse avant le réseau. Un
+envoi rédigé par `redigerSms`, un numéro mal formé, une mauvaise clé. Ce que le
+texte devient à l'arrivée, seul leur simulateur le montre.
+
+Joué contre un faux, il a trouvé un défaut **dans le script lui-même** : le
+numéro « +2251 » choisi pour le cas mal formé n'atteignait jamais le réseau —
+`enE164` le refuse avant — et le script affichait alors la réponse de l'appel
+précédent comme si c'était la sienne. Le numéro est devenu « +225123 », et la
+réponse affichée est remise à zéro avant chaque essai.
+
+### Corrigé — `docs/relances.md` ne comptait qu'une passerelle SMS livrée
+
+Son tableau donnait `twilio` seul, alors que la passerelle Android est branchée
+depuis la 0.16.0 (commit `d39ccd8`). Il porte maintenant les trois.
+
+### Ce qui reste ouvert
+
+**Ni SasPay ni Africa's Talking n'a parlé à son service.** Les deux scripts sont
+prêts ; il manque une clé de bac à sable, posée dans le terminal de quelqu'un.
+Celui de SasPay s'ouvre sans document, d'après leur page ; pour celui d'Africa's
+Talking, nous ne l'avons pas lu.
+
+Pour SasPay, deux faits restent **lus chez un tiers** et non mesurés : que notre
+`metadata` revienne dans le webhook (mesuré par `afrotools` le 23 novembre), et
+que le `data.id` du webhook soit le `transaction_id` du constat (lu dans le code
+de leur exemple `shop-senegal`). Si le second est faux, un paiement confirmé par
+les deux chemins sera compté deux fois.
+
+Pour Africa's Talking : quelle réponse le service rend à un nom `sandbox` envoyé
+en production, et dans quels pays `AFRICASTKNG` est remis — leur documentation ne
+le dit pas. Et la cause exacte de l'échec sur `%` : l'article ne la donne pas.
+Si c'est un défaut d'encodage du formulaire chez leurs clients, notre
+remplacement est inutile, et il coûte au pire un segment de plus.
+
+### La fiche de cette version
+
+| | |
+|---|---|
+| **Périmètre** | Un adaptateur SasPay complet et son script de bac à sable ; un transporteur Africa's Talking, son branchement au registre et son script ; ce qui, dans le dépôt, les disait non branchés. |
+| **Matière brute** | La documentation et l'`openapi.json` de SasPay ; le code du SDK Node officiel d'Africa's Talking (`lib/common.js`, `lib/sms.js`, commit `68449f9`) ; deux articles de leur centre d'aide, lus dans leur HTML ; les fiches `afrotools` et leur statut de vérification, sur `origin/main` du 4 décembre 2026. |
+| **Mode opératoire** | Chaque citation retrouvée à la source avant d'entrer ; tests fichier par fichier ; cinquante-neuf mutations, chacune devant faire échouer un test ; les deux scripts joués contre un faux `fetch`, défauts injectés compris ; suite complète une seule fois ; `tsc` ; `dist-a-jour` ; `epreuve-paquet` ; un appel depuis Ndank App par le nom du paquet, puis son typecheck. |
+| **Preuve** | Mesuré le 5 décembre 2026 : 961 tests sur 961 dans 42 fichiers, 35 mutations sur 35 pour SasPay et 24 sur 24 pour Africa's Talking, typecheck vert, paquet à jour, 34 chemins chargés en ESM et en CJS, Ndank App lit la 0.27.0, voit SasPay et Africa's Talking branchés, et son typecheck passe. **Manque** : tout appel aux vrais services. |
+
+---
+
+## 0.26.0
+
+Un sixième adaptateur de paiement, **Wave**, écrit sans un seul appel à son API.
+Et une question tranchée pour Flutterwave : on ne migre pas vers la v4.
+
+### Ajouté — Wave, d'après sa documentation, et rien d'autre
+
+`src/encaissement/fournisseurs/wave.ts`. Wave était une fondation : il
+déclarait ses champs et levait à chaque verbe. Il est maintenant branché.
+
+**Il n'a jamais été appelé**, et c'est la première chose à savoir. Wave ne
+documente aucun bac à sable : lu le 5 décembre 2026 dans le HTML brut de
+`docs.wave.com` — `checkout`, `webhook`, `business` —, une seule adresse de
+base, celle de production, et des clés liées à un vrai portefeuille. Les
+fiches `afrotools` de Wave ont servi de carte ; aucune n'est `verified`, et
+chaque fait repris d'elles a été retrouvé dans les pages de Wave avant
+d'entrer.
+
+Ce qu'il fait, et d'où vient chaque choix :
+
+- **Il refuse de démarrer sans `production: true`.** Faute de bac à sable, il
+  n'y a pas de clé de test à distinguer d'une clé de production : toute clé Wave
+  déplace de l'argent réel. C'est le quatrième refus de démarrage du dépôt, et
+  le seul qui ne regarde pas la clé.
+- **Il cherche avant de créer.** Wave ne documente aucun en-tête d'idempotence.
+  Comme pour lomi., l'adaptateur cherche par `client_reference` : une session
+  payée n'est pas refaite, une session ouverte est reprise — si elle porte le
+  même montant, et n'expire pas dans les deux minutes.
+- **`REUSSI` exige `complete` et `succeeded` à la fois.** Une session ouverte
+  reste `EN_ATTENTE` quelle que soit sa dernière tentative : « you may receive
+  multiple failures before a success ».
+- **Il lit `"2000"` et `"2000.00"`, rien d'autre.** Le XOF n'a pas de décimales
+  chez Wave, mais leur règle générale admet les zéros de fin. Refuser
+  `"2000.00"` aurait rendu un montant nul, et `reconcilier` fait d'un zéro un
+  incident : un abonné qui a payé, et qui se fait refuser.
+- **Il accepte les deux modes de webhook**, la signature HMAC — avec une fenêtre
+  de cinq minutes et plusieurs `v1=` pendant une rotation — et le secret partagé
+  en clair. Le second ne lie pas le corps, comme le `verif-hash` de Flutterwave ;
+  le refuser rejetterait tous les paiements d'un hôte qui l'a choisi.
+- **Il ignore l'événement d'échec.** Il ne porte ni notre référence ni montant,
+  et un échec n'est pas définitif.
+- **Il signe ses requêtes** quand la clé l'exige (`secretSignature`), et
+  **nomme les erreurs qui demandent un geste** : la liste blanche d'IP — qui « ne
+  se désactive plus depuis le portail » —, la signature manquante, la clé
+  révoquée.
+
+46 tests, contre des corps qui reprennent la forme des exemples de Wave.
+**Vingt-trois mutations du code les font toutes échouer** — vérifié une à une.
+La première passe en a laissé survivre une : le filtre sur le type
+d'événement, que l'absence de référence masquait. Un test a été ajouté.
+
+### Ajouté — `npm run epreuve-wave`, pour l'éprouver sans rien payer
+
+Il prend une clé de **production**, et compense : une liste fermée de quatre
+routes du Checkout — payout et remboursement lèvent avant le réseau —, aucune
+tentative de paiement, et chaque session créée expirée en sortant, même après
+une erreur.
+
+Il crée une session, la reprend, la retrouve par sa référence, la relit, puis
+l'expire. Il tranche ce que les faux ne peuvent pas trancher : la forme rendue
+de `amount`, la recherche immédiate par référence, les états réels d'une
+session ouverte puis expirée.
+
+**Le script lui-même n'a tourné que contre un faux Wave**, branché à la place
+de `fetch`, dans quatre cas : nominal, montant rendu avec des décimales, panne
+au premier appel, panne après la création. Aucune session n'est restée
+ouverte. C'est le deuxième cas qui a fait accepter `"2000.00"` : sans lui,
+l'adaptateur créait une seconde session et relisait zéro.
+
+### Changé — ce que le catalogue dit de Wave
+
+`catalogue()` le donne maintenant `branche: true`, avec les champs `cleApi` et
+`secretWebhook`. Sa ligne `devises` est vide, comme celle des cinq autres
+adaptateurs branchés : le catalogue ne la lit que dans les fondations. Elle
+valait `["XOF"]`.
+
+Et `fournisseur("wave", …)` **lève désormais sans `production: true`**, là où la
+fondation se construisait et ne levait qu'à l'appel. Ndank App n'est pas
+touché : il n'emploie « Wave » que comme libellé de moyen de paiement.
+
+### Décidé — Flutterwave reste sur la v3
+
+La question venait d'`afrotools`, qui a réécrit ses fiches Flutterwave sur la
+v4 (afrotools#94) — pour corriger les siennes, pas parce que la v3 tombait.
+
+Lu le 5 décembre 2026 :
+
+- l'annonce de la v4 par Flutterwave Engineering, publiée le 25 juillet 2025 et
+  modifiée le 2 décembre 2025 : « No, we have no immediate plans to deprecate
+  v3 [...] we'll provide ample notice before any deprecation happens » ;
+- la documentation entière, `developer.flutterwave.com/llms-full.txt`, 98 040
+  lignes : 246 mentions de `api.flutterwave.com/v3`, et aucune de
+  « deprecat », « sunset », « end of life », « discontinu », « migrat », « no
+  longer supported » ni « legacy ».
+
+**Ce qui n'a pas été lu** : les annonces envoyées aux marchands, par courriel ou
+dans le tableau de bord. Et une source a été écartée : leur changelog, qui se dit
+mis à jour le 17 août 2026, porte une entrée du 18 octobre, et répète quatre
+fois le même texte.
+
+La décision et ses sources sont dans l'en-tête de `flutterwave.ts`, avec une
+mise en garde : **ne corrigez pas cet adaptateur d'après une fiche v4.** Les
+deux versions n'ont ni les mêmes hôtes, ni la même authentification, et
+Flutterwave dit qu'on ne peut pas employer les deux à la fois.
+
+### Ce qui reste ouvert
+
+**Wave n'a jamais parlé à Wave.** Il faut une clé de production limitée à l'API
+Checkout, posée dans le terminal de quelqu'un qui accepte de le faire — et
+**sans ajouter d'adresse IP** à la liste blanche de l'API, qui ne se retire plus
+depuis le portail. Le paiement et le webhook demanderont, eux, cent francs
+réels et une adresse enregistrée chez Wave.
+
+`.env.example` ne porte toujours pas les clés de lomi. ni de Bictorys : relevé
+en y ajoutant celles de Wave, pas corrigé ici.
+
+### La fiche de cette version
+
+| | |
+|---|---|
+| **Périmètre** | Un adaptateur Wave complet — invitation, constat, webhook, signature des requêtes, erreurs nommées — et sa façon d'être éprouvé sans bac à sable ; la question de la v3 de Flutterwave ; ce qui, dans le dépôt, disait encore Wave non branché. |
+| **Matière brute** | Le HTML brut de `docs.wave.com` (`checkout`, `webhook`, `business`), lu le 5 décembre 2026 ; la documentation complète de Flutterwave en un fichier et son index `llms.txt` ; l'annonce de la v4 dans son HTML. |
+| **Mode opératoire** | Chaque citation retrouvée dans le HTML brut avant d'entrer ; tests fichier par fichier ; vingt-trois mutations, chacune devant faire échouer un test ; le script d'épreuve joué contre un faux `fetch` dans quatre cas ; suite complète une seule fois ; `tsc` ; `dist-a-jour` ; `epreuve-paquet` ; un appel depuis Ndank App par le nom du paquet. |
+| **Preuve** | Mesuré le 5 décembre 2026 : 875 tests sur 875 dans 40 fichiers, 23 mutations sur 23 détectées, typecheck vert, paquet à jour, 34 chemins chargés en ESM et en CJS, Ndank App lit la 0.26.0 et voit Wave branché. **Manque** : tout appel au vrai Wave. |
+
+---
+
 ## 0.25.0
 
 Deux mois d'arrêt, et une mise à jour contre `afrotools`, qui a reçu 129

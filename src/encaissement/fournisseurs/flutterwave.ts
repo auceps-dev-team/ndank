@@ -94,6 +94,39 @@ const DECIMALES_FLUTTERWAVE = 0;
  * dans l'historique — il n'est pas perdu, il est prématuré.
  *
  * ════════════════════════════════════════════════════════════════════════════
+ * LA V3 N'EST PAS CONDAMNÉE — DANS CE QUI A ÉTÉ LU LE 5 DÉCEMBRE 2026
+ *
+ * La question s'est posée en décembre, quand `afrotools` a réécrit ses fiches
+ * Flutterwave sur la v4 (afrotools#94). Ce n'était pas une dépréciation : leurs
+ * fiches v3 contenaient des erreurs, et la v4 était la documentation fraîche.
+ *
+ * Ce qui a été lu, et ce que chaque source dit :
+ *
+ *   — l'annonce de la v4 par Flutterwave Engineering (dev.to, publiée le
+ *     25 juillet 2025, modifiée le 2 décembre 2025) : « No, we have no
+ *     immediate plans to deprecate v3 [...] we'll provide ample notice before
+ *     any deprecation happens. » Et : « Can I use both APIs at the same time?
+ *     No. You can only use one version. »
+ *     https://dev.to/flutterwaveeng/introducing-the-flutterwave-v4-api-faster-safer-easier-to-integrate-2dc9
+ *   — la documentation entière, `developer.flutterwave.com/llms-full.txt`
+ *     (98 040 lignes) : 246 mentions de `api.flutterwave.com/v3`, et **aucune**
+ *     de « deprecat », « sunset », « end of life », « discontinu », « migrat »,
+ *     « no longer supported » ni « legacy ». Sa page d'accueil sert toujours
+ *     `/api/v3/openapi.json`.
+ *   — leur changelog : quatre entrées, aucune sur la v3. Son silence pèse peu —
+ *     il se dit « mis à jour le 17 août 2026 » et porte une entrée du
+ *     18 octobre, et ses quatre entrées ont le même texte.
+ *
+ * Ce qui n'a pas été lu, et qui pourrait dire autre chose : les annonces
+ * envoyées aux marchands, par courriel ou dans le tableau de bord. « Ample
+ * notice » ne dit pas par quel canal.
+ *
+ * D'où la décision : **on ne migre pas.** Et une mise en garde : **ne corrigez
+ * pas cet adaptateur d'après une fiche `afrotools` v4.** Les deux versions
+ * n'ont ni les mêmes hôtes, ni la même authentification, ni les mêmes champs ;
+ * et Flutterwave dit qu'on ne peut pas employer les deux à la fois.
+ *
+ * ════════════════════════════════════════════════════════════════════════════
  * C'EST LA CLÉ QUI CHOISIT L'ENVIRONNEMENT, PAS L'ADRESSE
  *
  * Un seul hôte pour le bac à sable et la production : `FLWSECK_TEST-…` teste,

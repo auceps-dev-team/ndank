@@ -54,6 +54,20 @@
 // Une seule convention en base, donc, et la conversion à un seul endroit par
 // fournisseur : c'est ce qui fait qu'une erreur d'un facteur cent ne peut plus
 // se propager d'un adaptateur à l'autre.
+//
+// ════════════════════════════════════════════════════════════════════════════
+// CE QUE VOUS RECOPIEZ, ET CE QUE VOUS NE RECOPIEZ PAS
+//
+// Les **modèles** et les **énumérés**, à la suite de votre propre schéma. Pas
+// les deux blocs ci-dessous : votre schéma a déjà les siens.
+//
+// Ces deux blocs ne servent qu'à valider ce fichier, et ils sont écrits pour
+// Prisma 7. Mesuré le 5 décembre 2026 : **aucun bloc `datasource` ne passe à
+// la fois Prisma 6 et Prisma 7.** Avec `url`, Prisma 7.10.1 refuse (« The
+// datasource property `url` is no longer supported in schema files ») ; sans,
+// Prisma 6.19.3 refuse (« Argument "url" is missing »). Les modèles, eux,
+// passent les deux — et `npm run schema` le vérifie à chaque fois, avec les
+// deux versions. En Prisma 7, l'adresse de la base va dans `prisma.config.ts`.
 
 generator client {
   provider = "prisma-client-js"
@@ -61,7 +75,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 // ════════════════════════════════════════════════════════════════ énumérés ══

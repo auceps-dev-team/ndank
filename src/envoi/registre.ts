@@ -6,6 +6,10 @@ import type {
   TransporteurPush,
   TransporteurSms,
 } from "./port";
+import {
+  CHAMPS_AFRICASTALKING,
+  africastalking,
+} from "./transporteurs/africastalking";
 import { CHAMPS_BREVO, brevo } from "./transporteurs/brevo";
 import { CHAMPS_EXPO, expo } from "./transporteurs/expo";
 import {
@@ -58,6 +62,7 @@ export type NomSms =
   /** Un téléphone Android, via android-sms-gateway. Voir l'adaptateur. */
   | "passerelle-android"
   | "orange-sms"
+  /** Branché en 0.27.0. Le nom d'utilisateur `sandbox` choisit le bac à sable. */
   | "africastalking";
 export type NomPush = "expo" | "fcm" | "webpush";
 export type NomPasserelle = NomCourriel | NomSms | NomPush;
@@ -77,7 +82,7 @@ export const CHAMPS_PASSERELLE: Readonly<
   "passerelle-android": CHAMPS_PASSERELLE_ANDROID,
   expo: CHAMPS_EXPO,
   "orange-sms": PAR_NOM_ENVOI["orange-sms"]!.champs,
-  africastalking: PAR_NOM_ENVOI["africastalking"]!.champs,
+  africastalking: CHAMPS_AFRICASTALKING,
   fcm: PAR_NOM_ENVOI["fcm"]!.champs,
   webpush: PAR_NOM_ENVOI["webpush"]!.champs,
 };
@@ -101,6 +106,7 @@ const BRANCHEES = new Set<NomPasserelle>([
   "brevo",
   "twilio",
   "passerelle-android",
+  "africastalking",
   "expo",
 ]);
 
@@ -226,6 +232,17 @@ export function transporteurSms(
       appareil: optionnel(identifiants, "appareil"),
       sim: identifiants["sim"] as 1 | 2 | 3 | undefined,
       expireApres: identifiants["expireApres"] as number | undefined,
+      http,
+    });
+  }
+
+  if (nom === "africastalking") {
+    return africastalking({
+      utilisateur: texte(identifiants, "utilisateur"),
+      cleApi: texte(identifiants, "cleApi"),
+      expediteur: optionnel(identifiants, "expediteur"),
+      indicatifParDefaut: optionnel(identifiants, "indicatifParDefaut"),
+      retirerZeroDeTete: identifiants["retirerZeroDeTete"] === true,
       http,
     });
   }

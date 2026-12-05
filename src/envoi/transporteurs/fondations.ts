@@ -56,16 +56,6 @@ export const FONDATIONS_ENVOI: readonly FondationEnvoi[] = [
       "l'identifiant d'expéditeur alphanumérique est inclus au contrat.",
   },
   {
-    nom: "africastalking",
-    canal: "sms",
-    champs: ["utilisateur", "cleApi", "expediteur"],
-    aObtenir:
-      "Compte africastalking.com, puis une clé d'API et un identifiant " +
-      "d'expéditeur validé par pays. Agrégateur panafricain, couvre les " +
-      "opérateurs de la zone d'un seul contrat — c'est l'alternative à Twilio " +
-      "quand le volume justifie de sortir du tarif international.",
-  },
-  {
     nom: "fcm",
     canal: "push",
     champs: ["projetId", "courrielCompteService", "clePriveeCompteService"],

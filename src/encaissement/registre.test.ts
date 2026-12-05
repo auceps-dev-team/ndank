@@ -49,7 +49,29 @@ describe("la configuration d'un fournisseur", () => {
     }
   });
 
-  it("construit les cinq adaptateurs branchés", () => {
+  it("construit les sept adaptateurs branchés", () => {
+    // SasPay : c'est `production` qui choisit l'adresse, et la clé doit suivre.
+    expect(
+      fournisseur("saspay", { cleSecrete: "sk_test_x", secretWebhook: "s" }, RIEN).nom,
+    ).toBe("saspay");
+    expect(() =>
+      fournisseur("saspay", { cleSecrete: "sk_live_x", secretWebhook: "s" }, RIEN),
+    ).toThrow(/production/);
+
+
+    // Wave n'a pas de bac à sable : sans `production`, il refuse de démarrer.
+    expect(() =>
+      fournisseur("wave", { cleApi: "wave_sn_prod_x", secretWebhook: "s" }, RIEN),
+    ).toThrow(/bac à sable/);
+
+    expect(
+      fournisseur(
+        "wave",
+        { cleApi: "wave_sn_prod_x", secretWebhook: "s", production: true },
+        RIEN,
+      ).nom,
+    ).toBe("wave");
+
     expect(
       fournisseur(
         "flutterwave",
@@ -103,14 +125,12 @@ describe("les opérateurs pas encore branchés", () => {
       secretClient: "s",
       codeMarchand: "c",
     },
-    wave: { cleApi: "k", secretWebhook: "s" },
   };
 
   it("se construisent, pour que la configuration soit vérifiable dès aujourd'hui", () => {
-    // Un hôte qui prévoit Wave dans trois mois doit pouvoir valider ses champs
-    // maintenant : ouvrir un compte marchand prend des semaines.
+    // Un hôte qui prévoit Orange dans trois mois doit pouvoir valider ses
+    // champs maintenant : ouvrir un compte marchand prend des semaines.
     expect(fournisseur("orange", config.orange, RIEN).nom).toBe("orange");
-    expect(fournisseur("wave", config.wave, RIEN).nom).toBe("wave");
   });
 
   it("exigent quand même leurs champs", () => {
@@ -159,12 +179,23 @@ describe("le catalogue", () => {
     const c = catalogue();
     const branches = c.filter((f) => f.branche).map((f) => f.nom).sort();
 
-    expect(branches).toEqual(["bictorys", "flutterwave", "lomi", "mtn", "paystack"]);
+    expect(branches).toEqual([
+      "bictorys",
+      "flutterwave",
+      "lomi",
+      "mtn",
+      "paystack",
+      "saspay",
+      "wave",
+    ]);
   });
 
   it("porte les champs à remplir, pour que l'écran les affiche", () => {
     const wave = catalogue().find((f) => f.nom === "wave")!;
-    expect(wave.champs).toContain("cleApi");
-    expect(wave.devises).toContain("XOF");
+    expect(wave.champs).toEqual(["cleApi", "secretWebhook"]);
+
+    const orange = catalogue().find((f) => f.nom === "orange")!;
+    expect(orange.champs).toContain("cleMarchand");
+    expect(orange.devises).toContain("XOF");
   });
 });

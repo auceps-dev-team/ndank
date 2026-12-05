@@ -64,7 +64,7 @@ de relancer, et un hôte qui veut confirmer un paiement le fait chez lui.
 ## Niveau 2 : le schéma fourni
 
 Les tables sont dans [`prisma/schema.prisma`](prisma/schema.prisma) — neuf
-modèles, validés par `prisma validate`. Il voyage **avec le paquet** : le
+modèles, validés à chaque vérification par Prisma 7 **et** par Prisma 6. Il voyage **avec le paquet** : le
 README l'annonçait depuis la 0.4.0 et `files` ne le contenait pas, si bien qu'un
 hôte qui installait Ndank ne le trouvait nulle part.
 
@@ -76,6 +76,19 @@ fichier `.prisma` demanderait la préversion `prismaSchemaFolder`, que Prisma 6
 n'active pas par défaut. La consigne précédente disait le contraire et ne
 fonctionnait pas ; corrigé en 0.13.2, après une installation réelle dans
 Baobart.
+
+Recopiez les modèles et les énumérés, **pas les blocs `generator` et
+`datasource`** du haut : votre schéma a déjà les siens. Ceux de Ndank sont
+écrits pour Prisma 7, et c'est la seule partie du fichier qui ne passe pas les
+deux versions — mesuré le 5 décembre 2026, Prisma 7.10.1 refuse `url` dans un
+`datasource`, et Prisma 6.19.3 l'exige.
+
+**En Prisma 7**, rien d'autre ne change de votre côté. Le client que génère
+le nouveau générateur `prisma-client` se passe tel quel à `portsPrisma`,
+`journalPrisma` et `signauxPrisma` : `npm run epreuve-prisma` le génère depuis
+nos modèles et le fait compiler contre le paquet construit, à chaque
+vérification. Comment construire ce client — l'adaptateur de pilote,
+`prisma.config.ts` —, c'est le guide de Prisma qui le dit, pas Ndank.
 
 ```sh
 # les dix modèles à ajouter à la suite des vôtres

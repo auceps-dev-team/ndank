@@ -122,17 +122,20 @@ j'ai écrits — et un faux ne dément jamais son auteur.** Chaque défaut séri
 ce dépôt a été trouvé ailleurs : par de vraies clés, une vraie boîte aux lettres,
 un vrai téléphone, un vrai webhook, ou une relecture extérieure.
 
-**Quatre adaptateurs de paiement sur cinq ont parlé à leur fournisseur.**
-Flutterwave, Paystack, lomi. et Bictorys l'ont fait ; MTN jamais. S'y ajoutent
-quatre fondations — Orange, Wave, Moov et Djamo — qui déclarent leurs champs sans
-avoir d'adaptateur à éprouver. Des cinq passerelles d'envoi, trois ont émis pour
-de vrai ; Twilio et Expo jamais.
+**Quatre adaptateurs de paiement sur sept ont parlé à leur fournisseur.**
+Flutterwave, Paystack, lomi. et Bictorys l'ont fait ; MTN, Wave et SasPay
+jamais — Wave n'a pas de bac à sable, et son épreuve demande une clé de
+production ; MTN et SasPay en ont un. S'y ajoutent trois fondations — Orange,
+Moov et Djamo — qui déclarent leurs champs sans avoir d'adaptateur à éprouver.
+Des six passerelles d'envoi, trois ont émis pour de vrai ; Twilio, Expo et
+Africa's Talking jamais.
 
 **Le paquet n'est pas publié sur npm**, et il ne le sera pas avant que cette
 liste soit vide. Le détail, avec les dates et ce que chaque essai a démenti, est
 dans [Ce qui est éprouvé](docs/eprouve.md).
 
-Si vous avez un compte Twilio, un appareil Expo ou un accès MTN,
+Si vous avez un compte Twilio, un appareil Expo, un accès MTN, un compte Wave
+Business, ou un bac à sable SasPay ou Africa's Talking,
 [CONTRIBUTING.md](CONTRIBUTING.md) dit exactement quoi mesurer et dans quel
 ordre.
 

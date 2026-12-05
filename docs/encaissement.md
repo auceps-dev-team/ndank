@@ -21,9 +21,13 @@ const encaissement = fournisseur("flutterwave", {
 });
 ```
 
-Cinq adaptateurs sont branchés — **Flutterwave**, **Paystack**, **MTN MoMo**,
-**lomi.** et **Bictorys**. Quatre autres ont leurs bases posées : **Orange**,
-**Wave**, **Moov** et **Djamo**. Ils déclarent déjà les champs qu'ils attendront, pour qu'un hôte
+Sept adaptateurs sont branchés — **Flutterwave**, **Paystack**, **MTN MoMo**,
+**lomi.**, **Bictorys**, **Wave** et **SasPay**. Wave n'a jamais été appelé et
+refuse de démarrer sans `production: true` : il n'a pas de bac à sable, et toute
+clé Wave touche un vrai portefeuille. SasPay en a un, à une autre adresse ; il
+n'a pas encore été appelé non plus, et une clé `sk_live_` sans
+`production: true` est refusée. Trois autres ont leurs bases posées : **Orange**,
+**Moov** et **Djamo**. Ils déclarent déjà les champs qu'ils attendront, pour qu'un hôte
 puisse ouvrir ses comptes marchands avant que l'adaptateur n'existe — c'est la
 partie longue. En attendant, ils lèvent un message qui dit quoi faire.
 
@@ -59,6 +63,23 @@ liens distincts. La même en-tête fonctionne pourtant sur leur route de demande
 de paiement. L'adaptateur répare donc à leur place : il cherche un lien portant
 déjà la référence avant d'en créer un. C'est le genre de chose qu'aucune
 documentation n'avoue et qu'aucun test contre un faux ne trouve.
+
+**Ni chez Wave, et cette fois c'est lu, pas mesuré.** La page `checkout` de
+leur documentation, lue le 5 décembre 2026, ne décrit aucun en-tête
+d'idempotence sur la création d'une session. L'adaptateur fait donc comme pour
+lomi. : il cherche par `client_reference` avant de créer, et ne reprend une
+session ouverte que si elle porte le même montant.
+
+**Ni chez SasPay, et ils l'écrivent eux-mêmes.** Lu le 5 décembre 2026,
+`docs.saspay.me/api-reference/payments/checkout-create` : « `Idempotency-Key`
+n'est pas pris en charge sur cet endpoint — un double-clic ou un retry réseau
+peut créer deux sessions distinctes. » Leur liste de sessions ne se filtre ni
+par référence ni par métadonnée : l'adaptateur pose `metadata.ndank_reference`
+à la création, puis balaie les sessions payées et ouvertes, trois pages de cent
+au plus pour chacune. **L'ordre de cette liste n'est pas documenté** : s'il va
+du plus ancien au plus récent, une session récente peut échapper au balayage
+chez un gros marchand, et c'est le webhook qui conclut. `npm run
+bac-a-sable-saspay` mesure cet ordre.
 
 # Payer en plusieurs fois
 
@@ -247,6 +268,24 @@ comme un mot de passe**, et changez-le s'il a pu être vu.
 Flutterwave comme un signal — « va regarder » — et relit l'état par
 `constater`, qui passe par un appel authentifié. C'est exactement la conduite
 que l'adaptateur MTN impose déjà, faute de signature du tout.
+
+**Wave propose les deux modes, et c'est l'hôte qui choisit** en enregistrant son
+webhook. Le premier signe le corps et l'horodatage, et Wave le recommande. Le
+second envoie le secret en clair dans `Authorization: Bearer`, comme le
+`verif-hash` de Flutterwave. L'adaptateur accepte les deux, parce que refuser le
+second rejetterait tous les paiements d'un hôte qui l'a choisi. **Choisissez le
+premier.** (Lu le 5 décembre 2026, `docs.wave.com/webhook` ; aucun webhook Wave
+n'a encore été reçu.)
+
+**SasPay signe, et ne dit pas qui nous sommes.** Le HMAC-SHA256 porte sur
+l'horodatage et le corps, et l'adaptateur refuse un horodatage à plus de cinq
+minutes. Mais le webhook ne porte ni la session ni notre référence — seulement
+l'identifiant de la transaction. Notre `metadata` y revient pourtant : ce n'est
+pas documenté, c'est mesuré par `afrotools` en bac à sable le 23 novembre 2026.
+Un webhook sans elle est ignoré, et le constat par référence conclut à sa place.
+C'est donc l'identifiant de la **transaction** qui déduplique, des deux côtés :
+`constater` rend le même. Que les deux désignent bien la même chose, nous ne
+l'avons pas encore mesuré.
 
 ## L'interrogation n'est pas un repli du webhook
 

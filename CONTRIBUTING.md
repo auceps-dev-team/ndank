@@ -47,9 +47,10 @@ C'est là que vous pouvez aider.
 
 ## Ce qui n'a jamais été appelé
 
-Trois adaptateurs sont écrits, testés contre des faux, et **n'ont jamais parlé à
-leur fournisseur**. Nous n'avons ni les comptes ni, pour l'un d'eux, le
-matériel.
+Six adaptateurs sont écrits, testés contre des faux, et **n'ont jamais parlé
+à leur fournisseur**. Nous n'avons ni les comptes ni, pour l'un d'eux, le
+matériel. Trois ont leur script prêt — Wave, SasPay, Africa's Talking — et
+attendent seulement une clé.
 
 ### Twilio — SMS
 
@@ -94,13 +95,14 @@ permet de retirer le jeton proprement.
 
 `src/encaissement/fournisseurs/mtn.ts`
 
-Le plus accessible des trois : le portail développeur MTN délivre des
+L'un des plus accessibles : le portail développeur MTN délivre des
 identifiants de bac à sable en libre-service, sans compte marchand.
 
-C'est aussi le dernier adaptateur **branché** qui n'ait jamais parlé à son
-fournisseur. Les quatre autres l'ont fait, et **chacun nous a démenti au premier
-appel** : convention de montant, version d'API, chemin, forme de réponse. Il n'y
-a aucune raison que celui-ci fasse exception.
+C'est aussi, avec Wave et SasPay, l'un des trois adaptateurs de paiement
+**branchés** qui n'aient jamais parlé à leur fournisseur. Les quatre autres l'ont fait, et
+**chacun nous a démenti au premier appel** : convention de montant, version
+d'API, chemin, forme de réponse. Il n'y a aucune raison que celui-ci fasse
+exception.
 
 À vérifier : `inviter` (c'est un `RequestToPay`), `constater`, la forme réelle
 de `X-Reference-Id`, et ce que MTN rend quand l'abonné refuse sur son téléphone.
@@ -110,28 +112,96 @@ de `X-Reference-Id`, et ce que MTN rend quand l'abonné refuse sur son télépho
 
 ---
 
-## Les quatre opérateurs sans adaptateur
+### Wave — encaissement
 
-**Orange**, **Wave**, **Moov** et **Djamo** n'ont que leurs fondations : ils
-déclarent les champs qu'ils attendront, pour qu'un hôte puisse ouvrir ses comptes
-marchands à l'avance, et lèvent un message utile en attendant.
+`src/encaissement/fournisseurs/wave.ts`
 
-Deux choses à savoir avant de vous lancer :
+Branché en 0.26.0, écrit d'après la documentation de Wave lue dans son HTML
+brut, et **jamais appelé**. C'est le seul des six qu'on ne peut pas éprouver
+gratuitement.
 
-- **lomi. et Bictorys les couvrent déjà tous les quatre.** Un marchand qui veut
-  Wave aujourd'hui passe par un agrégateur. Un adaptateur direct se justifie par
-  les frais, pas par la couverture ;
-- **Wave n'a pas de bac à sable documenté.** Lu le 1er octobre 2026 dans quatre
-  pages de `docs.wave.com` (business, checkout, webhook, payout) : aucune ne
-  mentionne de bac à sable ni de mode test, et la seule URL de base est celle de
-  production. Une clé Wave est donc une clé de production. Créer puis expirer une
-  session de paiement ne déplace rien ; c'est **payer** qui coûte, et c'est à
-  peser avant de commencer.
+**Wave n'a pas de bac à sable documenté.** Lu le 1er octobre 2026 dans quatre
+pages de `docs.wave.com` (business, checkout, webhook, payout), puis de nouveau
+le 5 décembre dans les trois premières : aucune ne mentionne de bac à sable ni de
+mode test, et la seule URL de base est celle de production. Une clé Wave est donc
+une clé de production. Créer puis expirer une session de paiement ne déplace
+rien ; c'est **payer** qui coûte.
 
-  Cette ligne citait jusqu'à la 0.24.5 une phrase présentée comme venant de la
-  documentation de Wave — *« There is no sandbox environment. All calls hit
-  production. »* Elle n'en vient pas : c'est un exemple du guide de rédaction
-  du plugin d'afrotools.
+Cette ligne citait jusqu'à la 0.24.5 une phrase présentée comme venant de la
+documentation de Wave — *« There is no sandbox environment. All calls hit
+production. »* Elle n'en vient pas : c'est un exemple du guide de rédaction du
+plugin d'afrotools.
+
+Ce qu'il faudrait : un compte Wave Business et une clé **limitée à l'API
+Checkout**. **N'ajoutez pas d'adresse IP** à la liste blanche de l'API pour cet
+essai : elle s'active dès la première adresse, et ne se désactive plus depuis le
+portail.
+
+```
+npm run epreuve-wave
+```
+
+Il crée une session, la retrouve, la relit, l'expire, et ne paie jamais. Sa
+liste de routes est fermée : payout et remboursement lèvent avant le réseau.
+
+À vérifier ensuite, et le script ne le fait pas : **un vrai paiement** de cent
+francs, mené jusqu'au bout, et **le webhook** qu'il déclenche — dans les deux
+modes que Wave propose, signature et secret partagé.
+
+### SasPay — encaissement
+
+`src/encaissement/fournisseurs/saspay.ts`
+
+Branché en 0.27.0. **SasPay a un vrai bac à sable**, à une autre adresse —
+`sandbox-api.saspay.me` — avec un compte à part, sans KYC, et des numéros dont
+le dernier chiffre décide du résultat : `0` réussit, `1` échoue, `9` reste en
+attente (lu le 5 décembre 2026, `docs.saspay.me/sandbox`).
+
+Ce qu'il faudrait : un compte de bac à sable et une clé `sk_test_` de portée
+`PAYIN` ou `BOTH`.
+
+```
+npm run bac-a-sable-saspay
+```
+
+Il crée deux sessions, les retrouve, les relit, les annule, et tranche trois
+questions que la documentation laisse ouvertes : **la liste des sessions
+renvoie-t-elle notre `metadata`**, dans **quel ordre** les rend-elle, et le
+montant revient-il en `"2000.00"`. Avec `SASPAY_GARDER=1`, il laisse une session
+ouverte : payez-la avec un numéro qui finit par `0`, puis relancez avec
+`SASPAY_REFERENCE` et `SASPAY_SESSION`. Le second passage constate le paiement,
+puis lit le journal de livraison des webhooks pour comparer **le `data.id` du
+webhook au `transaction_id` du constat** — c'est sur cette égalité que repose la
+déduplication.
+
+### Africa's Talking — SMS
+
+`src/envoi/transporteurs/africastalking.ts`
+
+Branché en 0.27.0, d'après leur SDK Node officiel et leur centre d'aide : leur
+documentation est une application qui ne se lit pas sans navigateur. Le bac à
+sable se choisit par le nom d'utilisateur `sandbox`, et les messages
+s'affichent dans leur simulateur.
+
+```
+npm run bac-a-sable-africastalking
+```
+
+À vérifier : qu'un SMS rédigé par `redigerSms` part et s'affiche dans le
+simulateur, **sans `%`** ; ce que le bac à sable rend pour un numéro mal formé
+et pour une mauvaise clé — l'erreur doit nommer la cause.
+
+---
+
+## Les trois opérateurs sans adaptateur
+
+**Orange**, **Moov** et **Djamo** n'ont que leurs fondations : ils déclarent les
+champs qu'ils attendront, pour qu'un hôte puisse ouvrir ses comptes marchands à
+l'avance, et lèvent un message utile en attendant.
+
+À savoir avant de vous lancer : **lomi. et Bictorys les couvrent déjà tous les
+trois** — et Wave aussi. Un adaptateur direct se justifie par les frais, pas par
+la couverture.
 
 ---
 
@@ -199,6 +269,12 @@ fois : **Vitest lance un processus par cœur.** Deux suites en parallèle ne se
 corrompent pas, elles ralentissent — et un test lent dépasse son délai, échoue,
 et se lit comme une régression. Avant d'annoncer un test cassé, rejouez le
 fichier seul.
+
+Pour borner les processus quand la machine est partagée :
+`npx vitest run --maxWorkers=2`. L'ancienne forme,
+`--poolOptions.threads.maxThreads=2`, n'existe plus depuis Vitest 4 : mesuré le
+5 décembre 2026 sous Vitest 5.1.2, elle lève « Unknown option
+`--poolOptions` » au lieu de lancer quoi que ce soit.
 
 Le code et les commentaires sont en français. Les noms aussi : `echeance`,
 `accesJusquA`, `relance`. Ce n'est pas une coquetterie — les gens qui

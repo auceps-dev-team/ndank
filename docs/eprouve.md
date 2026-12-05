@@ -11,7 +11,7 @@
 **Le paquet n'est pas publié sur npm, et il ne le sera pas avant que cette liste
 soit vide.**
 
-829 tests passent — mesuré le 5 décembre 2026, 39 fichiers, zéro échec. Entre
+961 tests passent — mesuré le 5 décembre 2026, 42 fichiers, zéro échec. Entre
 le 17 novembre et ce jour-là, l'un d'eux échouait sans que le code ait changé :
 une fixture recopiée d'une vraie réponse portait une date d'expiration, et
 l'horloge l'avait dépassée (voir la 0.25.0). Ils
@@ -46,9 +46,10 @@ schéma à un vrai PostgreSQL (Prisma 6.19.3, branche `Ndank-Baobart-Test`).
       est identique avant et après. Le retour arrière est bien celui de
       PostgreSQL.
 
-Restent quatre paris, tous à moitié levés.
+Restent six paris. Quatre sont à moitié levés ; les deux derniers, Wave et
+SasPay, ne le sont pas du tout.
 
-- [ ] **Les passerelles d'envoi.** Cinq sont écrites ; **trois ont émis pour de
+- [ ] **Les passerelles d'envoi.** Six sont écrites ; **trois ont émis pour de
       vrai**, et les deux du courriel sont désormais rejouables.
 
       **Resend** — le 5 septembre 2026, puis le 11. Une relance complète,
@@ -76,7 +77,21 @@ Restent quatre paris, tous à moitié levés.
       Orange. `Delivered` en cinq secondes, en mode local. Voir le récit
       plus haut : quatre échecs et trois défauts de code avant d'y arriver.
 
-      **Twilio et Expo n'ont jamais été appelés.**
+      **Twilio, Expo et Africa's Talking n'ont jamais été appelés.**
+
+      **Africa's Talking** — branché en 0.27.0, d'après leur SDK Node
+      officiel et deux articles de leur centre d'aide, lus le 5 décembre
+      2026. 31 tests, 24 mutations toutes tuées. Il a un vrai bac à sable, et
+      son script est prêt :
+
+      ```
+      npm run bac-a-sable-africastalking
+      ```
+
+      Éprouvé le 5 décembre 2026 contre un faux seulement : un envoi, un
+      numéro mal formé, une mauvaise clé, et un refus injecté qui sort bien
+      en `✗`. Ce que le simulateur affiche, et ce que le vrai service rend
+      pour ces trois cas, reste à voir.
 
 - [x] **La passerelle Android.** Écrite d'après la documentation, elle n'avait
       jamais appelé un téléphone. Elle l'a fait le 7 septembre 2026, et l'essai
@@ -215,6 +230,57 @@ Restent quatre paris, tous à moitié levés.
 
       Le relevé complet est dans `docs/lomi.md`.
 
+- [ ] **Wave.** Branché en 0.26.0, **jamais appelé**. C'est le premier
+      adaptateur écrit sans un seul appel : ni bac à sable, ni clé. Il suit la
+      documentation de Wave, lue dans son HTML brut le 5 décembre 2026, et les
+      fiches `afrotools` de Wave, dont aucune n'est `verified`.
+
+      Ses 46 tests vérifient qu'il lit ce que **la documentation** dit que Wave
+      envoie. Vingt-trois mutations du code les font toutes échouer ; aucune
+      ne dit si la documentation a raison.
+
+      ```
+      npm run epreuve-wave
+      ```
+
+      Il demande une clé de **production**, limitée à l'API Checkout. Il crée
+      une session, la retrouve par sa référence, la relit, l'expire, et ne
+      paie jamais : sa liste de routes est fermée, et payout ou remboursement
+      lèvent avant le réseau. Le script a été éprouvé contre un faux Wave, le
+      5 décembre 2026, dans quatre cas — nominal, montant rendu avec des
+      décimales, panne au premier appel, panne après la création — sans
+      qu'une session reste ouverte. Contre le vrai, jamais.
+
+      **Ce qu'il ne lèvera pas** : le paiement lui-même, et le webhook. Il faut
+      pour eux payer cent francs pour de vrai, et enregistrer une adresse dans
+      le portail Wave Business.
+
+- [ ] **SasPay.** Branché en 0.27.0, **jamais appelé** — mais, contrairement
+      à Wave, rien ne l'empêche : SasPay a un bac à sable séparé, sans KYC,
+      et des numéros d'essai dont le dernier chiffre décide du résultat. Il
+      suit leur documentation et leur OpenAPI, lues le 5 décembre 2026, et les
+      fiches `afrotools` — celles du checkout vérifiées en bac à sable par un
+      tiers le 16 novembre 2026, celle du webhook le 23.
+
+      Ses 54 tests vérifient qu'il lit ce que la documentation décrit ; 35
+      mutations du code les font toutes échouer. Deux choses reposent sur ce
+      que la documentation **ne dit pas** : que la liste des sessions rende
+      notre `metadata`, et dans quel ordre ; et que le `data.id` du webhook
+      soit le `transaction_id` du constat — lu dans le code d'une
+      intégration tierce, pas mesuré.
+
+      ```
+      npm run bac-a-sable-saspay
+      ```
+
+      Il les tranche : deux sessions créées, retrouvées, relues, annulées en
+      sortant ; puis, en second passage après un paiement fait à la main, le
+      constat et le journal de livraison des webhooks. Éprouvé le 5 décembre
+      2026 contre un faux, dans sept cas — nominal, liste sans `metadata`,
+      ordre inverse, session gardée, journal avec ou sans `metadata`, journal
+      vide, identifiants différents — sans qu'une session reste ouverte.
+      Contre le vrai, jamais.
+
 - [x] **Les unités de Flutterwave.** On supposait des unités **majeures**, sans
       l'avoir vérifié — la forme exacte de l'erreur de facteur 100 déjà
       rencontrée sur Paystack.
@@ -293,6 +359,16 @@ Ce script initie de vraies demandes chez Paystack et Flutterwave, à partir du
 paquet construit. Sans clés, il ne fait rien et le dit. Il **refuse une clé de
 production** — un vrai débit sur un vrai abonné se fait une fois et se regrette
 longtemps.
+
+**Wave est l'exception, et il a son propre script.** Il n'existe pas de clé Wave
+de test : `npm run epreuve-wave` prend donc une clé de production, et compense
+autrement — une liste fermée de quatre routes du Checkout, aucun paiement, et
+chaque session expirée en sortant, même après une erreur.
+
+**SasPay et Africa's Talking ont aussi le leur**, pour la raison inverse : ils
+ont un vrai bac à sable, à une autre adresse que la production. `npm run
+bac-a-sable-saspay` et `npm run bac-a-sable-africastalking` refusent toute
+autre adresse avant le réseau, même si l'adaptateur se trompait.
 
 Il ne tourne pas dans `npm test` : la suite du dépôt tourne en une seconde, sans
 réseau et sans compte, et c'est ce qui fait qu'on la lance.

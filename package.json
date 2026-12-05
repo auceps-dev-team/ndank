@@ -1,6 +1,6 @@
 {
   "name": "ndank",
-  "version": "0.25.0",
+  "version": "0.28.0",
   "description": "Abonnements par mobile money, sans carte bancaire.",
   "type": "module",
   "main": "./dist/moteur.cjs",
@@ -497,7 +497,8 @@
     "build": "tsup",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "schema": "prisma validate --schema prisma/schema.prisma",
+    "schema": "node scripts/schema.mjs",
+    "epreuve-prisma": "npm run build && node scripts/epreuve-prisma.mjs",
     "verifier": "npm run typecheck && npm run test && npm run build",
     "livrable": "node scripts/dist-a-jour.mjs",
     "prepack": "npm run build",
@@ -509,7 +510,10 @@
     "bac-a-sable-webhook": "npm run build && node scripts/bac-a-sable-webhook.mjs",
     "bac-a-sable-lomi": "npm run build && node scripts/bac-a-sable-lomi.mjs",
     "bac-a-sable-courriel": "npm run build && node scripts/bac-a-sable-courriel.mjs",
-    "bac-a-sable-bictorys": "npm run build && node scripts/bac-a-sable-bictorys.mjs"
+    "bac-a-sable-bictorys": "npm run build && node scripts/bac-a-sable-bictorys.mjs",
+    "epreuve-wave": "npm run build && node scripts/epreuve-wave.mjs",
+    "bac-a-sable-saspay": "npm run build && node scripts/bac-a-sable-saspay.mjs",
+    "bac-a-sable-africastalking": "npm run build && node scripts/bac-a-sable-africastalking.mjs"
   },
   "keywords": [
     "abonnement",
@@ -520,10 +524,12 @@
   ],
   "license": "MIT",
   "devDependencies": {
+    "@prisma/client": "^7.10.1",
     "@types/node": "^26.4.1",
-    "prisma": "^6.19.3",
+    "prisma": "^7.10.1",
+    "prisma6": "npm:prisma@^6.19.3",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }

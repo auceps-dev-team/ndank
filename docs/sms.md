@@ -16,18 +16,59 @@ se procurer avant que le canal existe.
 Le courriel se branche en dix minutes avec une clé d'API. Le push aussi. Le SMS
 demande une décision, et souvent du matériel.
 
-## Trois voies, trois contraintes
+## Quatre voies, quatre contraintes
 
 | Voie | Ce qu'il faut avoir | Ce que cela coûte | Ce qu'on obtient |
 |---|---|---|---|
 | **Twilio** | un compte, une carte bancaire, un expéditeur déclaré | ~5 c€ le SMS vers la Côte d'Ivoire | la livraison partout, aucun matériel |
 | **Passerelle Android** | un téléphone, une SIM, l'application, un réseau joignable | le forfait, et rien de plus | `Delivered`, et rien qui transite chez un tiers |
+| **Africa's Talking** | un compte, une clé, un expéditeur validé par pays | non mesuré | un vrai bac à sable, un seul contrat pour plusieurs pays |
 | **Opérateur local** | un contrat commercial, des semaines de délai | le moins cher au volume | ce que l'opérateur veut bien |
 
-Orange SMS et Africa's Talking sont **déclarés au registre mais pas branchés**.
-Leur configuration se valide dès aujourd'hui — ouvrir un contrat opérateur prend
-des semaines, et il vaut mieux que les champs soient prêts — mais l'envoi refuse,
-en disant où obtenir l'accès :
+### Africa's Talking, depuis la 0.27.0
+
+```ts
+const sms = transporteurSms("africastalking", {
+  utilisateur: process.env.AFRICASTALKING_UTILISATEUR, // "sandbox" en essai
+  cleApi: process.env.AFRICASTALKING_CLE_API,
+  expediteur: process.env.AFRICASTALKING_EXPEDITEUR,   // facultatif
+  indicatifParDefaut: "225",
+});
+```
+
+Trois choses à savoir, toutes lues le 5 décembre 2026 dans leur SDK Node
+officiel et leur centre d'aide :
+
+- **Le nom d'utilisateur choisit l'adresse.** `sandbox` va au bac à sable, tout
+  autre nom en production. Il n'y a pas de second réglage à accorder.
+- **« Parti » veut dire accepté, pas reçu.** Le code 101 dit qu'Africa's Talking
+  a passé le message à l'opérateur. La remise réelle arrive plus tard, dans un
+  rapport de livraison que Ndank ne reçoit pas. Un code de refus — expéditeur
+  non validé, solde vide, numéro mal formé — lève avec son nom, et le journal
+  d'envoi le porte.
+- **Le `%` est remplacé par « pour cent ».** Leur centre d'aide cite ce
+  caractère parmi les causes d'échec à la livraison, après un envoi accepté.
+  Un nom d'offre « Pass -50% » aurait suffi. Le `%` d'un lien encodé reste.
+
+Sans `expediteur`, l'envoi part sous `AFRICASTKNG`. Dans quels pays ce nom est
+remis, leur documentation ne le dit pas : en production, prenez un expéditeur
+validé. Plusieurs pays demandent pour cela des documents d'entreprise.
+
+Éprouver contre leur bac à sable, avec la clé de l'application `sandbox` et le
+numéro ouvert dans leur simulateur :
+
+```powershell
+$env:AFRICASTALKING_CLE_API = "atsk_…"
+$env:AFRICASTALKING_NUMERO_ESSAI = "+254711000000"
+npm run bac-a-sable-africastalking
+```
+
+### Orange SMS : déclaré, pas branché
+
+Orange SMS est **déclaré au registre mais pas branché**. Sa configuration se
+valide dès aujourd'hui — ouvrir un contrat opérateur prend des semaines, et il
+vaut mieux que les champs soient prêts — mais l'envoi refuse, en disant où
+obtenir l'accès :
 
 ```
 La passerelle « orange-sms » n'est pas branchée dans Ndank.

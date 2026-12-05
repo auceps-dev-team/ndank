@@ -29,9 +29,11 @@ jobs:
 
       - run: npm test
 
-      # Le schéma du niveau 2. `validate` résout `env("DATABASE_URL")` avant
-      # d'analyser, d'où cette URL factice : rien ne s'y connecte, mais sans
-      # elle la validation échoue sur la variable plutôt que sur le schéma.
+      # Le schéma du niveau 2, validé par Prisma 7 et par Prisma 6 : les hôtes
+      # emploient les deux, et aucun bloc `datasource` ne passe les deux à la
+      # fois — voir `scripts/schema.mjs`. La copie pour Prisma 6 porte
+      # `env("DATABASE_URL")`, que `validate` résout avant d'analyser, d'où
+      # cette URL factice : rien ne s'y connecte.
       - run: npm run schema
         env:
           DATABASE_URL: postgresql://ndank:ndank@localhost:5432/ndank
@@ -49,3 +51,8 @@ jobs:
       # CommonJS. C'est la seule vérification qui parle du paquet plutôt que
       # de la source.
       - run: node scripts/epreuve-paquet.mjs
+
+      # Un client Prisma 7 généré depuis nos modèles, passé au niveau 2 par le
+      # nom du paquet — donc depuis `dist/`, après la construction. Et un
+      # témoin qui doit échouer, pour que le contrôle prouve qu'il mord.
+      - run: node scripts/epreuve-prisma.mjs

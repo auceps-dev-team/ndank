@@ -12,3 +12,6 @@ apercu-pages/
 # contraire du README.
 audit_complet_ndank.md
 memory-bank/
+
+# Le dossier de travail de scripts/epreuve-prisma.mjs, effacé en sortant.
+.epreuve-prisma/
