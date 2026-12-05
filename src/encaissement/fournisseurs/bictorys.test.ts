@@ -153,8 +153,14 @@ describe("bictorys — inviter", () => {
     for (const [tel, pays] of [
       ["+2250718350482", "CI"],
       ["+221784001288", "SN"],
-      ["+237690000000", "CM"],
-      ["+999000000000", "SN"], // inconnu → le marché principal
+      ["+22670000000", "BF"],
+      ["+22370000000", "ML"],
+      ["+22990000000", "BJ"],
+      ["+22890000000", "TG"],
+      // Hors du catalogue de Bictorys depuis la 0.25.0 : le marché principal,
+      // comme pour un indicatif inconnu.
+      ["+237690000000", "SN"],
+      ["+999000000000", "SN"],
     ] as const) {
       const { http, vues } = fauxHttp([{ statut: 202, corps: CHARGE_202 }]);
       await bictorys({ ...CONFIG, http }).inviter({
@@ -169,9 +175,13 @@ describe("bictorys — inviter", () => {
   });
 
   /**
-   * Mesuré par `afrotools` en production : un `403` avec un corps HTML vient du
-   * pare-feu applicatif d'AWS, pas de Bictorys. Sans cette traduction, on
-   * cherche une erreur d'autorisation là où il faut simplement ralentir.
+   * Lu dans la fiche `afrotools` de `create_charge`, présente depuis juin 2026
+   * (afrotools#54) : un `403` avec un corps HTML vient du pare-feu applicatif
+   * d'AWS, pas de Bictorys. Ce commentaire disait « mesuré en production »
+   * jusqu'à la 0.24.5 ; la fiche ne le dit pas, et ni le journal, ni la
+   * documentation, ni les commits de ce dépôt ne portent une telle mesure.
+   * Sans cette traduction, on cherche une erreur d'autorisation là où il faut
+   * simplement ralentir.
    */
   it("distingue le pare-feu d'un refus d'autorisation", async () => {
     const { http } = fauxHttp([
@@ -182,10 +192,68 @@ describe("bictorys — inviter", () => {
       bictorys({ ...CONFIG, http }).inviter(DEMANDE),
     ).rejects.toThrow(/pare-feu|débit/i);
   });
+
+  /**
+   * Le corps est recopié de leur page `getting-your-private-ip-address`, lue
+   * le 5 décembre 2026. Le bac à sable ne le produit pas : il n'est « pas
+   * strict » sur l'adresse. Ce test est donc le seul endroit où ce chemin
+   * s'exerce avant la production.
+   */
+  it("nomme le refus d'adresse IP au lieu d'un 403 anonyme", async () => {
+    const { http } = fauxHttp([
+      {
+        statut: 403,
+        corps: {
+          success: false,
+          error: "Your IP address is not allowed to access this service",
+          errorType: "ACCESS_DENIED",
+        },
+      },
+    ]);
+
+    await expect(
+      bictorys({ ...CONFIG, http }).constater(DEMANDE.reference),
+    ).rejects.toThrow(/adresse IP.*attachées/);
+  });
+
+  /** Mesuré par afrotools (#216) : la clé publique sur la liste. */
+  it("nomme le refus de droits, qui n'appelle pas le même geste", async () => {
+    const { http } = fauxHttp([
+      {
+        statut: 403,
+        corps: {
+          status: 403,
+          title: "FORBIDDEN",
+          details: "E403-1: Access right not sufficient",
+          source: "pay",
+        },
+      },
+    ]);
+
+    await expect(
+      bictorys({ ...CONFIG, http }).constater(DEMANDE.reference),
+    ).rejects.toThrow(/E403-1.*clé publique/);
+  });
+});
+
+describe("bictorys — la couverture", () => {
+  /**
+   * Quatre devises jusqu'à la 0.24.5, recopiées d'une fiche qui s'était
+   * corrigée depuis. Le catalogue de Bictorys, lu le 5 décembre 2026, ne
+   * connaît que le XOF.
+   */
+  it("ne déclare que le franc CFA de l'UEMOA", () => {
+    expect(bictorys(CONFIG).devises).toEqual(["XOF"]);
+  });
 });
 
 describe("bictorys — constater", () => {
-  it("va droit au but avec l'identifiant, et emploie la clé privée", async () => {
+  /**
+   * La privée jusqu'à la 0.24.5, sur la foi d'une fiche. Leur guide prescrit
+   * la publique (lu le 5 décembre 2026) — et la privée, en production, ne
+   * passe que depuis les adresses IP qu'on lui a attachées.
+   */
+  it("va droit au but avec l'identifiant, et emploie la clé publique", async () => {
     const { http, vues } = fauxHttp([
       { corps: { id: "dcb0b0f9", status: "succeeded", amount: 2000, currency: "XOF" } },
     ]);
@@ -196,7 +264,7 @@ describe("bictorys — constater", () => {
     );
 
     expect(vues[0]!.url).toContain("/transactions/dcb0b0f9/status");
-    expect(vues[0]!.entetes?.["X-Api-Key"]).toBe(PRIVEE);
+    expect(vues[0]!.entetes?.["X-Api-Key"]).toBe(PUBLIQUE);
     expect(issue.etat).toBe("REUSSI");
     expect(issue.montant).toBe(2000);
   });
@@ -235,6 +303,9 @@ describe("bictorys — constater", () => {
     const issue = await bictorys({ ...CONFIG, http }).constater(DEMANDE.reference);
 
     expect(vues[0]!.url).toContain("/pay/v1/transactions");
+    // La seule route du module qui demande la privée : la publique y prend un
+    // 403 E403-1 (afrotools#216).
+    expect(vues[0]!.entetes?.["X-Api-Key"]).toBe(PRIVEE);
     expect(issue.identifiantFournisseur).toBe("trouve");
     expect(issue.etat).toBe("REUSSI");
   });
@@ -275,6 +346,9 @@ describe("bictorys — constater", () => {
     );
 
     expect(vues).toHaveLength(2);
+    // Deux routes, deux clés : l'état avec la publique, la liste avec la privée.
+    expect(vues[0]!.entetes?.["X-Api-Key"]).toBe(PUBLIQUE);
+    expect(vues[1]!.entetes?.["X-Api-Key"]).toBe(PRIVEE);
     expect(issue.etat).toBe("REUSSI");
     expect(issue.montant).toBe(100);
     expect(issue.regleLe?.toISOString()).toBe("2026-09-14T22:39:53.823Z");

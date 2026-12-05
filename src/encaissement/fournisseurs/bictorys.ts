@@ -19,10 +19,24 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * ════════════════════════════════════════════════════════════════════════════
  * CE QU'IL EST
  *
- * Une infrastructure de paiement d'Afrique de l'Ouest **et centrale** : dix
- * pays, dont le Cameroun et le Nigeria, là où lomi. s'arrête aux huit de
- * l'UEMOA. Quatre devises — XOF, XAF, GNF, NGN — et les opérateurs qu'on
- * attend : Wave, Orange Money, MTN, Free Money, Moov, Mobicash.
+ * Une infrastructure de paiement d'Afrique de l'Ouest : **six pays, tous en
+ * franc CFA** — Sénégal, Côte d'Ivoire, Burkina Faso, Mali, Bénin, Togo — et
+ * les opérateurs qu'on attend : Wave, Orange Money, MTN, Moov, Mobicash,
+ * Togocell, Maxit, plus la carte au Sénégal et en Côte d'Ivoire.
+ *
+ * ─── CE PARAGRAPHE DISAIT « DIX PAYS » JUSQU'À LA 0.24.5 ───
+ *
+ * Il annonçait aussi la Guinée, le Niger, le Cameroun et le Nigeria, et quatre
+ * devises — XOF, XAF, GNF, NGN. C'était recopié de la fiche `afrotools` de
+ * septembre, qui s'est corrigée elle-même le 18 septembre (afrotools#68) :
+ * « only 6 countries (all XOF) are actually available ». La correction est
+ * passée ; la copie est restée.
+ *
+ * Lu le 5 décembre 2026 dans le catalogue de Bictorys lui-même
+ * (docs.bictorys.com/docs/integration, § 8, « Catalogue complet (mars
+ * 2026) ») : SN, CI, BF, ML, BJ, TG — et une ligne `orange_money_bk` au code
+ * « BK », qui n'est pas un code ISO 3166. Aucune trace de XAF, de GNF ni de
+ * NGN.
  *
  * ════════════════════════════════════════════════════════════════════════════
  * IL A COÛTÉ UN APPEL, ET IL FAUT DIRE POURQUOI
@@ -36,14 +50,21 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * champs. Il annonçait qu'omettre `payment_type` rend un `202` avec un lien
  * hébergé plutôt qu'un `201` direct. C'est exactement ce qui s'est produit.
  *
- * Deux avertissements sur ce registre, parce qu'ils valent pour la suite :
+ * Trois remarques sur ce registre, parce qu'elles valent pour la suite :
  *
- *   — son README affirme « each spec is verified against the live API ».
- *     Les fichiers disent autre chose : sur 157 schémas, **9 portent le statut
- *     `verified`**, et aucun n'est celui-ci ;
- *   — mais plusieurs pièges citent des appels réels (« *confirmed working
- *     end-to-end in production* »). **Ce sont les pièges qui portent la preuve,
- *     pas l'étiquette.** On les lit un par un.
+ *   — en septembre, son README affirmait « each spec is verified against the
+ *     live API », quand 9 schémas sur 157 portaient le statut `verified`. Il
+ *     ne le dit plus : il explique que `status` dit jusqu'où une fiche a été
+ *     vérifiée. **Mesuré le 5 décembre 2026 : 28 sur 184**, dont
+ *     `create_charge` et `webhook_payment_completed` de Bictorys, vérifiés en
+ *     production le 24 octobre. `verify_transaction` reste `ready` ;
+ *   — plusieurs pièges citent des appels réels. **Ce sont les pièges qui
+ *     portent la preuve, pas l'étiquette.** On les lit un par un ;
+ *   — **une fiche se relit.** Entre septembre et décembre, celle-ci a changé
+ *     sur trois points qui touchent ce module : la couverture (plus haut), la
+ *     clé de la relecture d'état, et la liste blanche d'IP de la clé privée
+ *     (`ConfigBictorys`). Les trois ont été revérifiés dans la documentation
+ *     de Bictorys avant d'être repris ici.
  *
  * Ce qui suit distingue donc ce qui a été **mesuré ici** de ce qui a été **lu**.
  */
@@ -56,11 +77,9 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * **Mesuré** : `amount: 2000` en XOF accepté, charge créée. Pour le franc CFA,
  * qui n'a pas de décimale, `versFournisseur` est donc l'identité.
  *
- * **Non mesuré, et il faut le savoir** : le NGN a deux décimales à l'ISO 4217.
- * Avec ce zéro, 1 500,50 ₦ partirait comme `1500.5` — un nombre à virgule
- * flottante, ce qu'on évite partout ailleurs dans ce dépôt. Aucun essai n'a été
- * fait en naira. Un hôte qui encaisse au Nigeria doit le vérifier avant de
- * s'en servir.
+ * Une réserve figurait ici sur le naira, qui a deux décimales et serait parti
+ * en nombre à virgule. Elle est sans objet depuis la 0.25.0 : Bictorys ne
+ * propose que le XOF, et l'adaptateur ne déclare plus que lui.
  */
 const DECIMALES_BICTORYS = 0;
 
@@ -75,8 +94,12 @@ const DECIMALES_BICTORYS = 0;
 const BASE_TEST = "https://api.test.bictorys.com";
 const BASE_LIVE = "https://api.bictorys.com";
 
-/** Ce que Bictorys accepte. Voir la réserve sur le NGN, plus haut. */
-const DEVISES = ["XOF", "XAF", "GNF", "NGN"] as const;
+/**
+ * Ce que Bictorys propose : le franc CFA de l'UEMOA, et lui seul.
+ *
+ * XAF, GNF et NGN étaient déclarés jusqu'à la 0.24.5. Voir l'en-tête.
+ */
+const DEVISES = ["XOF"] as const;
 
 /** Cinq minutes, comme leur documentation le demande. */
 const DERIVE_MAX_MS = 5 * 60 * 1000;
@@ -85,21 +108,54 @@ export interface ConfigBictorys {
   /**
    * La clé **publique**, `test_public-…` ou `public-…`.
    *
-   * C'est elle qui crée les charges. Oui, « publique » pour une opération qui
-   * prend de l'argent : chez Bictorys, la clé publique est celle du tunnel de
-   * paiement, et la privée celle qui lit et qui verse.
+   * C'est elle qui crée les charges, **et qui relit leur état**. Oui,
+   * « publique » pour une opération qui prend de l'argent : chez Bictorys, la
+   * clé publique est celle du tunnel de paiement, et la privée celle des
+   * versements.
+   *
+   * ─── LA RELECTURE D'ÉTAT EMPLOYAIT LA PRIVÉE JUSQU'À LA 0.24.5 ───
+   *
+   * Ce commentaire disait : « on envoie la privée quand même — c'est ce que
+   * leur documentation demande ». **La documentation de Bictorys dit le
+   * contraire.** Lu le 5 décembre 2026 dans le HTML de
+   * docs.bictorys.com/docs/integration, tableau « Clé à utiliser » :
+   *
+   *   Status check (GET /pay/v1/transactions/{id}/status) | Clé publique
+   *
+   * D'où venait l'autre consigne : de la fiche `afrotools` du 9 août
+   * (afrotools#62, `env_var: BICTORYS_PRIVATE_KEY`), que ce module avait
+   * reprise en l'attribuant à Bictorys. La fiche s'est corrigée le 27 octobre
+   * (afrotools#156) en citant ce même tableau. Cette route n'apparaît pas dans
+   * l'index de leur référence d'API ; le guide est la seule page de Bictorys
+   * qui la nomme, parmi celles que j'ai ouvertes.
+   *
+   * La mesure, elle, était juste — en bac à sable, les deux clés passent — et
+   * c'est précisément pour cela qu'aucun appel de test ne pouvait révéler
+   * l'erreur. En production, la privée ajoute une contrainte que la publique
+   * n'a pas : voir `clePrivee`.
    */
   clePublique: string;
 
   /**
-   * La clé **privée**, `test_secret-…`.
+   * La clé **privée**, `test_secret-…` ou `secret-…`.
    *
-   * Pour relire l'état d'une transaction, et pour les versements.
+   * Elle ne sert plus qu'à une chose : balayer la liste des transactions quand
+   * on n'a pas d'identifiant, ou quand la route d'état a rendu un succès sans
+   * montant. Voir `parReference`.
    *
-   * **Mesuré, et contraire à ce qu'annonce `afrotools`** : en bac à sable, la
-   * clé publique passe aussi sur `GET /transactions/{id}/status`. On envoie la
-   * privée quand même — c'est ce que leur documentation demande, et une
-   * permissivité de bac à sable n'est pas une garantie de production.
+   * ════════════════════════════════════════════════════════════════════════
+   * EN PRODUCTION, ELLE NE MARCHE QUE DEPUIS LES ADRESSES IP QU'ON LUI ATTACHE
+   *
+   * Lu le 5 décembre 2026, docs.bictorys.com/docs/getting-your-private-ip-address :
+   *
+   *   « Bictorys répondra avec un message d'erreur lorsque toute adresse IP
+   *     non liée à la clé privée tentera d'accéder à nos points d'accès. »
+   *
+   * Et la même page précise qu'en mode test, ils ne sont « pas stricts » sur
+   * l'adresse. Le bac à sable ne le révélera donc jamais. Un hébergement sans
+   * adresse sortante fixe — la plupart des fonctions sans serveur — ne peut
+   * pas s'en servir en production ; `appeler` le dit en clair quand cela
+   * arrive, au lieu de rendre un 403 anonyme.
    */
   clePrivee: string;
 
@@ -132,10 +188,21 @@ export const CHAMPS_BICTORYS = [
  * La route d'état ajoute `pending` et `processing`.
  *
  * **`authorized` n'est pas `REUSSI`**, et c'est la seule traduction qui demande
- * un arbitrage. Les fonds sont réservés, pas capturés : leur documentation est
- * nette là-dessus. Ouvrir un accès sur une réservation qui peut se relâcher est
- * une perte sèche — on rend `EN_ATTENTE`, et la relance suit son cours sans
- * rien conclure. C'est le même raisonnement que le `held` de lomi.
+ * un arbitrage — **contre l'avis de leur guide**, et il faut le dire.
+ *
+ * Ce paragraphe disait jusqu'à la 0.24.5 que leur documentation était
+ * « nette » sur ce point. Elle ne l'est pas : elle se contredit. Le guide
+ * d'intégration (lu le 5 décembre 2026, tableau « Statuts possibles ») écrit
+ * « Paiement autorisé (pré-capture carte) — ✅ Traiter comme `succeeded` ».
+ * La référence d'API décrit au contraire une réservation « to pay later the
+ * transaction », et une route séparée pour la capturer. La fiche `afrotools`
+ * laisse la question ouverte et n'honore une commande que sur `succeeded`.
+ *
+ * On garde la lecture prudente. Ndank ne demande jamais `authorization: true`,
+ * donc cet état ne devrait pas paraître ; s'il paraît, ouvrir un accès sur
+ * une réservation qui peut se relâcher serait une perte sèche, alors que
+ * `EN_ATTENTE` laisse seulement la relance suivre son cours. C'est le même
+ * raisonnement que le `held` de lomi.
  *
  * `reversed` devient `ECHOUE` : un paiement repris n'achète pas de temps.
  *
@@ -183,8 +250,13 @@ function etatDepuis(statut: string | undefined): EtatEncaissement {
  * ════════════════════════════════════════════════════════════════════════════
  * UN ESPACE À LA PLACE DU « T », ET AUCUN FUSEAU
  *
- * Relevé en production par `afrotools` : `"2026-08-08 18:45:44.10254"`. Pas de
- * `T`, pas de `Z`, et une précision fractionnaire non standard.
+ * Relevé par `afrotools` (« observed live format ») : `"2026-08-08
+ * 18:45:44.10254"`. Et mesuré ici, dans la liste des transactions du bac à
+ * sable, le 14 septembre 2026 : `"2026-09-14 22:39:53.823"`. Pas de `T`, pas
+ * de `Z`, et une précision fractionnaire qui varie.
+ *
+ * (Ce paragraphe disait « relevé en production » jusqu'à la 0.24.5. La fiche
+ * dit *live*, sans préciser l'environnement.)
  *
  * Le piège n'est pas qu'il soit illisible — `new Date()` l'accepte. C'est qu'il
  * l'interprète en **heure locale du serveur**, faute de fuseau. Un serveur à
@@ -277,6 +349,46 @@ export function bictorys(config: ConfigBictorys): Encaissement {
       );
     }
 
+    /**
+     * Deux 403 en JSON, qui ne demandent pas du tout le même geste.
+     *
+     *   ACCESS_DENIED   l'adresse IP du serveur n'est pas attachée à la clé
+     *                   privée — corps recopié de leur page, lu le
+     *                   5 décembre 2026 (`getting-your-private-ip-address`)
+     *   E403-1          la clé n'a pas les droits sur cette route — mesuré
+     *                   en bac à sable par afrotools (#216) avec la clé
+     *                   publique sur la liste des transactions
+     *
+     * Rendus tels quels, ils se lisent tous deux « 403 » et l'on cherche la
+     * mauvaise cause.
+     */
+    if (reponse.statut === 403 && lu["errorType"] === "ACCESS_DENIED") {
+      throw new ErreurFournisseur(
+        "bictorys",
+        403,
+        reponse.corps.slice(0, 200),
+        "Bictorys refuse l'adresse IP de ce serveur : la clé privée ne " +
+          "fonctionne en production que depuis les adresses qui lui sont " +
+          "attachées, dans le tableau de bord. Le bac à sable ne l'exige pas.",
+      );
+    }
+
+    const details = lu["details"];
+    if (
+      reponse.statut === 403 &&
+      typeof details === "string" &&
+      details.startsWith("E403-1")
+    ) {
+      throw new ErreurFournisseur(
+        "bictorys",
+        403,
+        details,
+        `Bictorys refuse cette clé sur ${chemin} (${details}). La création ` +
+          "et la relecture d'état demandent la clé publique ; la liste des " +
+          "transactions, la privée.",
+      );
+    }
+
     if (reponse.statut < 200 || reponse.statut >= 300) {
       throw new ErreurFournisseur(
         "bictorys",
@@ -294,6 +406,25 @@ export function bictorys(config: ConfigBictorys): Encaissement {
    * Rend `null` quand rien ne correspond — ce qui n'est pas un échec : l'abonné
    * n'a peut-être pas encore payé. `ECHOUE` clorait un cycle qui n'a rien
    * décidé.
+   *
+   * ════════════════════════════════════════════════════════════════════════
+   * LA SEULE ROUTE DE CE MODULE QUI DEMANDE LA CLÉ PRIVÉE
+   *
+   * `GET /pay/v1/transactions` n'est pas documentée. Deux mesures, toutes deux
+   * en bac à sable :
+   *
+   *   clé privée    200, la liste      ce module, 14 septembre 2026
+   *   clé publique  403, E403-1        afrotools#216, 26-27 novembre 2026
+   *
+   * La fiche `afrotools` tient la question de la clé privée pour ouverte, faute
+   * d'avoir noté la clé envoyée le 14 septembre. Celle-ci l'était : c'est la
+   * privée, et le code de la 0.22.0 en fait foi.
+   *
+   * En production, la privée est liée aux adresses IP du serveur (voir
+   * `ConfigBictorys`). Hors de ces adresses, ce balayage lève un
+   * `ACCESS_DENIED` nommé — et `constater` remonte la levée plutôt que de
+   * conclure, ce que l'appelant traite comme une attente. Le webhook, lui, n'a
+   * besoin d'aucune clé : c'est lui qui porte le montant payé.
    */
   async function parReference(reference: string): Promise<Issue | null> {
     const lu = await appeler("/pay/v1/transactions", "GET", config.clePrivee);
@@ -425,10 +556,11 @@ export function bictorys(config: ConfigBictorys): Encaissement {
       identifiantFournisseur?: string | null,
     ): Promise<Issue> {
       if (identifiantFournisseur != null && identifiantFournisseur !== "") {
+        // La clé publique, comme le prescrit leur guide. Voir `clePublique`.
         const lu = await appeler(
           `/pay/v1/transactions/${encodeURIComponent(identifiantFournisseur)}/status`,
           "GET",
-          config.clePrivee,
+          config.clePublique,
         );
 
         const brut = lireTransaction(reference, lu, lu, identifiantFournisseur);
@@ -606,23 +738,27 @@ export function bictorys(config: ConfigBictorys): Encaissement {
  *
  * On le déduit de l'indicatif plutôt que de le demander : Ndank ne le stocke
  * pas, et un champ de plus au formulaire est un abandon de plus. `SN` par
- * défaut — c'est le marché principal de Bictorys, et un pays faux n'empêche pas
- * le paiement, il change seulement l'ordre des opérateurs proposés.
+ * défaut — c'est le marché principal de Bictorys.
+ *
+ * Ce commentaire ajoutait qu'« un pays faux n'empêche pas le paiement, il
+ * change seulement l'ordre des opérateurs proposés ». Rien ne l'a jamais
+ * mesuré ; c'est retiré plutôt que recopié.
+ *
+ * La table ne porte que les six pays du catalogue de Bictorys. La Guinée, le
+ * Niger, le Cameroun et le Nigeria y figuraient jusqu'à la 0.24.5, avec la
+ * couverture qu'on prêtait à tort à Bictorys (voir l'en-tête) : envoyer un pays
+ * qu'il ne sert pas n'aurait rien ouvert de plus.
  */
 function paysDe(telephone: string | null): string {
   if (telephone === null) return "SN";
 
   const indicatifs: Record<string, string> = {
-    "225": "CI",
     "221": "SN",
-    "224": "GN",
-    "223": "ML",
-    "228": "TG",
-    "229": "BJ",
+    "225": "CI",
     "226": "BF",
-    "227": "NE",
-    "237": "CM",
-    "234": "NG",
+    "223": "ML",
+    "229": "BJ",
+    "228": "TG",
   };
 
   const chiffres = telephone.replace(/[^\d]/g, "");

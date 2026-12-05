@@ -544,17 +544,46 @@ export function lomi(config: ConfigLomi): Encaissement {
 
 // ──────────────────────────────────────────────────────────── les lectures ──
 
-/** Ce qu'on tire d'un lien de paiement fraîchement créé ou retrouvé. */
+/**
+ * Ce qu'on tire d'un lien de paiement fraîchement créé ou retrouvé.
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * UN LIEN SANS ADRESSE N'EST PAS UNE INVITATION
+ *
+ * Jusqu'à la 0.24.5, un `2xx` sans `url` rendait une invitation `EN_ATTENTE`
+ * avec `url: null` et `instruction: null`. Le routeur en tire une page
+ * d'attente **qui ne dit rien** à l'abonné, et le journal note `INVITEE` comme
+ * pour un succès. Le chemin d'erreur crie ; celui-ci chuchotait.
+ *
+ * Trouvé le 5 décembre 2026 en diagnostiquant la fixture expirée : le faux
+ * rendait `{ data: [] }` à la création, et l'invitation sortait vide sans que
+ * rien ne le signale.
+ *
+ * Bictorys lève dans le même cas depuis la 0.22.0. lomi. aussi, désormais :
+ * le routeur journalise alors une `ERREUR` et rend la page d'offre, où
+ * l'abonné peut réessayer.
+ */
 function lireLien(
   reference: string,
   lien: Record<string, unknown>,
 ): Invitation {
   const expire = lien["expires_at"];
+  const url = lien["url"];
+
+  if (typeof url !== "string" || url === "") {
+    throw new ErreurFournisseur(
+      "lomi",
+      0,
+      JSON.stringify(lien).slice(0, 200),
+      "lomi. a rendu un lien de paiement sans adresse. Sans elle, il n'y a " +
+        "nulle part où envoyer l'abonné.",
+    );
+  }
 
   return {
     reference,
     identifiantFournisseur: (lien["link_id"] as string) ?? null,
-    url: (lien["url"] as string) ?? null,
+    url,
     // lomi. porte tout le choix de l'opérateur sur sa page — Wave, MTN, Orange,
     // π-SPI, USSD. Il n'y a donc rien à dire à l'abonné que « suivez le lien ».
     instruction: null,

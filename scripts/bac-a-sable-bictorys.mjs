@@ -25,7 +25,16 @@
  *
  * Et ce paiement a trouvé un défaut qu'aucun test contre un faux n'aurait vu :
  * la route d'état rend `{id, status}` **sans montant**, donc un `REUSSI` en
- * sortait avec `montant: 0` — et `reconcilier` achète du temps avec ce montant.
+ * sortait avec `montant: 0` — et `reconcilier` en fait un `INCIDENT` : l'abonné
+ * qui a payé se fait refuser.
+ *
+ * Cette ligne disait jusqu'à la 0.24.5 que `reconcilier` « achète du temps avec
+ * ce montant ». La 0.24.4 avait retiré la même affirmation de trois fichiers ;
+ * celui-ci, le quatrième, lui avait échappé.
+ *
+ * Depuis la 0.25.0, la relecture d'état part avec la clé publique, comme le
+ * prescrit leur guide. Le bac à sable accepte les deux clés : ce script ne peut
+ * donc pas trancher entre elles, seulement montrer que la publique passe.
  *
  *   BICTORYS_CLE_PUBLIQUE=test_public-… BICTORYS_CLE_PRIVEE=test_secret-… \
  *   node scripts/bac-a-sable-bictorys.mjs

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ErreurFournisseur,
@@ -92,6 +92,37 @@ const TRANSACTION = {
   metadata: { ndank_reference: "20261010-1-abonnement7" },
   created_at: "2026-10-10T10:31:04.000Z",
 };
+
+/**
+ * L'horloge de ce fichier est figée au jour que racontent les fixtures.
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * UNE BOMBE À RETARDEMENT, DÉSAMORCÉE LE 5 DÉCEMBRE 2026
+ *
+ * `LIEN` est recopié d'une vraie réponse, et sa date d'expiration avec lui :
+ * le 16 novembre 2026. L'adaptateur écarte, à raison, un lien expiré. Tant que
+ * l'horloge réelle restait en deçà, « rend le lien déjà créé » passait ; le
+ * 17 novembre, il a échoué sans que personne n'ait touché au code.
+ *
+ * Mesuré le 5 décembre 2026, fichier rejoué seul : `expected null to be
+ * '6344f3dd-…'`. Un échec d'assertion, pas un délai dépassé — et pourtant pas
+ * une régression.
+ *
+ * Réécrire la date de la fixture aurait seulement repoussé l'échéance, et
+ * trahi la règle de ce fichier : les corps sont recopiés, pas inventés. On fige
+ * donc le temps — `Date` seulement, les minuteries restent réelles — au jour
+ * de la référence `20261010` et de la transaction de 10 h 31.
+ */
+const LE_JOUR_DES_FIXTURES = new Date("2026-10-10T12:00:00Z");
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(LE_JOUR_DES_FIXTURES);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // ══════════════════════════════════════════════════════════════════════════
 
@@ -197,6 +228,10 @@ describe("lomi. — inviter", () => {
    * réseau enverrait deux liens à l'abonné pour un seul cycle.
    */
   it("rend le lien déjà créé plutôt que d'en fabriquer un second", async () => {
+    // Ce test ne dit quelque chose que si le lien recopié est encore valable
+    // au jour figé. Sinon, il mesure l'horloge et non l'adaptateur.
+    expect(Date.parse(LIEN.expires_at)).toBeGreaterThan(Date.now());
+
     const { http, vues } = fauxHttp([
       { corps: { object: "list", data: [LIEN] } },
     ]);
@@ -212,6 +247,32 @@ describe("lomi. — inviter", () => {
     // Un seul appel : la liste. Aucune création.
     expect(vues).toHaveLength(1);
     expect(vues[0]!.methode).toBe("GET");
+  });
+
+  /**
+   * Le succès silencieux trouvé le 5 décembre 2026 : une création acceptée
+   * sans adresse sortait en invitation `EN_ATTENTE`, et l'abonné attendait
+   * devant une page qui ne lui disait rien.
+   */
+  it("lève plutôt que de rendre une invitation sans lien", async () => {
+    const { http } = fauxHttp([
+      { corps: { data: [] } },
+      { statut: 201, corps: { ...LIEN, url: null } },
+    ]);
+
+    await expect(
+      lomi({ cleSecrete: CLE, secretWebhook: SECRET, http }).inviter(DEMANDE),
+    ).rejects.toThrow(/sans adresse/);
+  });
+
+  it("lève aussi quand le lien retrouvé n'a pas d'adresse", async () => {
+    const { http } = fauxHttp([
+      { corps: { data: [{ ...LIEN, url: undefined }] } },
+    ]);
+
+    await expect(
+      lomi({ cleSecrete: CLE, secretWebhook: SECRET, http }).inviter(DEMANDE),
+    ).rejects.toThrow(ErreurFournisseur);
   });
 
   it("ignore un lien expiré et en crée un neuf", async () => {

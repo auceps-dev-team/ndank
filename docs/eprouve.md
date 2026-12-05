@@ -11,7 +11,10 @@
 **Le paquet n'est pas publié sur npm, et il ne le sera pas avant que cette liste
 soit vide.**
 
-824 tests passent — mesuré le 18 septembre 2026, 39 fichiers, zéro échec. Ils
+829 tests passent — mesuré le 5 décembre 2026, 39 fichiers, zéro échec. Entre
+le 17 novembre et ce jour-là, l'un d'eux échouait sans que le code ait changé :
+une fixture recopiée d'une vraie réponse portait une date d'expiration, et
+l'horloge l'avait dépassée (voir la 0.25.0). Ils
 tournent presque tous contre des faux que j'ai écrits — et un faux ne dément
 jamais son auteur. **Un test absent non plus** : voir ce que la 0.24.4 a dû
 retirer. Chaque ligne non cochée est un pari.
@@ -99,21 +102,50 @@ Restent quatre paris, tous à moitié levés.
 
       **MTN n'a jamais été appelé.**
 
-- [ ] **Bictorys.** Dix pays — Cameroun et Nigeria compris, là où lomi. s'arrête
-      aux huit de l'UEMOA. Dix-huit vérifications contre le vrai bac à sable, le
-      14 septembre 2026, **zéro échec**.
+- [ ] **Bictorys.** Six pays, tous en franc CFA : Sénégal, Côte d'Ivoire,
+      Burkina Faso, Mali, Bénin, Togo. Dix-huit vérifications contre le vrai
+      bac à sable, le 14 septembre 2026, **zéro échec** — mais la 0.25.0 n'a
+      pas encore été rejouée (voir plus bas).
 
       ```
       npm run bac-a-sable-bictorys
       ```
 
+      Cette ligne annonçait « dix pays — Cameroun et Nigeria compris »
+      jusqu'à la 0.24.5. C'était recopié d'une fiche `afrotools` qui s'était
+      corrigée elle-même le 18 septembre (afrotools#68). Le catalogue de
+      Bictorys, lu le 5 décembre 2026, ne connaît que ces six pays, et le XOF
+      pour seule devise.
+
       C'est le premier adaptateur qui n'a **rien coûté à découvrir** : écrit
       d'après [`afrotools`](https://github.com/afrotools/afrotools), un registre
       public qui documente les *pièges* en plus des champs, il a marché au
-      premier appel. Deux réserves sur ce registre : son README annonce que
-      chaque fiche est vérifiée contre l'API réelle, alors que **9 schémas sur
-      157** portent le statut `verified` — mais plusieurs pièges citent des
-      appels réels. Ce sont les pièges qui portent la preuve, pas l'étiquette.
+      premier appel. Deux remarques sur ce registre. En septembre, son README
+      annonçait que chaque fiche était vérifiée contre l'API réelle, alors que
+      **9 schémas sur 157** portaient le statut `verified`. Il ne le dit plus,
+      et le compte est de **28 sur 184** (mesuré le 5 décembre 2026). Et
+      plusieurs pièges citent des appels réels : ce sont les pièges qui portent
+      la preuve, pas l'étiquette. **Une fiche se relit, aussi** : celle-ci a
+      changé sur trois points qui touchaient Ndank entre septembre et décembre.
+
+      **Ce qui reste à éprouver depuis la 0.25.0.**
+
+      - La relecture d'état part avec la **clé publique**, comme le prescrit
+        leur guide d'intégration (lu le 5 décembre 2026). Elle partait avec la
+        privée, sur la foi d'une fiche d'août. Le bac à sable accepte les deux,
+        et c'est pour cela qu'il n'avait rien vu.
+      - En production, **la clé privée ne fonctionne que depuis les adresses
+        IP qui lui sont attachées** (lu le 5 décembre 2026, page
+        `getting-your-private-ip-address`). Elle ne sert plus qu'au balayage
+        par référence. Sur un hébergement sans adresse sortante fixe, ce
+        balayage lèvera un `ACCESS_DENIED` nommé ; le webhook n'est pas
+        concerné. **Non mesuré** : le bac à sable n'est « pas strict » sur
+        l'adresse, de leur propre aveu.
+      - **La carte en production** rend `E401-7: Card payment is not activated
+        yet` tant que Bictorys ne l'a pas activée pour le compte — y compris
+        quand l'abonné la choisit sur la page hébergée. Lu dans la fiche
+        `afrotools` de `create_charge`, non mesuré ici. Le mobile money n'a pas
+        cette barrière.
 
       **Sa signature de webhook est la meilleure des cinq — sur le papier.**
       HMAC-SHA256 de `horodatage.corps` : elle lie le contenu **et** protège du

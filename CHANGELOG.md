@@ -6,6 +6,133 @@ le reste.
 
 ---
 
+## 0.25.0
+
+Deux mois d'arrêt, et une mise à jour contre `afrotools`, qui a reçu 129
+commits entre le 29 septembre et le 4 décembre 2026. Treize touchaient la fiche
+Bictorys. Ce qu'ils disaient a été **revérifié dans la documentation de
+Bictorys elle-même**, dans le HTML brut, avant d'entrer ici.
+
+### Corrigé — Bictorys relisait l'état d'un paiement avec la mauvaise clé
+
+`GET /pay/v1/transactions/{id}/status` partait avec la clé **privée**. Le
+commentaire disait : « c'est ce que leur documentation demande ».
+
+Leur guide d'intégration dit le contraire. Lu le 5 décembre 2026,
+`docs.bictorys.com/docs/integration`, tableau « Clé à utiliser » :
+
+```
+Status check (GET /pay/v1/transactions/{id}/status) | Clé publique (BICTORYS_API_KEY)
+```
+
+L'autre consigne venait de la fiche `afrotools` du 9 août (afrotools#62), que
+nous avions reprise en l'attribuant à Bictorys. La fiche s'est corrigée le
+27 octobre (afrotools#156).
+
+Ce n'est pas qu'une question de conformité. **En production, la clé privée ne
+fonctionne que depuis les adresses IP qu'on lui attache.** Lu le même jour,
+`getting-your-private-ip-address` : « Bictorys répondra avec un message
+d'erreur lorsque toute adresse IP non liée à la clé privée tentera d'accéder à
+nos points d'accès. » Et en mode test, ils ne sont « pas stricts » sur
+l'adresse. Sur un hébergement sans adresse sortante fixe, la relecture d'état
+aurait donc échoué en production — et **aucun appel de bac à sable ne pouvait le
+montrer** : là-bas, les deux clés passent, ce que nous avions mesuré le
+14 septembre.
+
+La clé privée ne sert plus qu'au balayage par référence, où la publique prend un
+`403 E403-1` (afrotools#216). Les deux `403` en JSON sont désormais nommés au
+lieu d'être rendus bruts : `ACCESS_DENIED` dit d'attacher l'adresse IP,
+`E403-1` dit quelle clé va sur quelle route.
+
+### Corrigé — Bictorys sert six pays, en franc CFA seulement
+
+L'adaptateur déclarait XOF, XAF, GNF et NGN, et son en-tête « dix pays, dont le
+Cameroun et le Nigeria ». C'était recopié d'une fiche `afrotools` qui s'était
+corrigée **dès le 18 septembre** (afrotools#68). La correction était passée ; la
+copie est restée deux mois et demi.
+
+Lu le 5 décembre 2026 dans le catalogue de Bictorys (§ 8, « Catalogue complet
+(mars 2026) ») : Sénégal, Côte d'Ivoire, Burkina Faso, Mali, Bénin, Togo. Aucune
+trace de XAF, de GNF ni de NGN. `devises` vaut maintenant `["XOF"]`, et la table
+des indicatifs ne porte plus que ces six pays.
+
+### Corrigé — un test qui a expiré le 16 novembre
+
+`lomi.test.ts` échouait depuis le 17 novembre sans que personne ait touché au
+code. Mesuré le 5 décembre, fichier rejoué seul : `expected null to be
+'6344f3dd-…'`. Un échec d'assertion, pas un délai dépassé — et pourtant pas une
+régression.
+
+La fixture `LIEN` est recopiée d'une vraie réponse, date d'expiration comprise :
+le 16 novembre 2026. L'adaptateur écarte un lien expiré, à raison ; le test, lui,
+dépendait de l'horloge réelle. La prochaine CI aurait été rouge, quel que soit le
+commit.
+
+L'horloge du fichier est figée — `Date` seulement — au 10 octobre 2026, le jour
+que racontent les fixtures. Réécrire la date aurait seulement repoussé
+l'échéance. Aucun autre fichier de test ne porte de date postérieure au
+5 décembre 2026 — cherché au format `AAAA-MM-JJ` ; une date écrite autrement
+échapperait à cette recherche.
+
+### Corrigé — lomi. rendait une invitation vide, et tout disait « succès »
+
+Trouvé en diagnostiquant la fixture : quand lomi. répond `2xx` sans `url`,
+`lireLien` rendait une invitation `EN_ATTENTE` avec `url: null` et
+`instruction: null`. Le routeur en tirait une page d'attente **qui ne dit rien**
+à l'abonné, et le journal notait `INVITEE`, comme pour un succès.
+
+Il lève désormais, comme Bictorys depuis la 0.22.0. Le routeur journalise alors
+une `ERREUR` et rend la page d'offre, où l'abonné peut réessayer. Les deux tests
+ajoutés échouent contre l'ancien `lomi.ts` : vérifié.
+
+### Retiré — ce que nous avions écrit d'après une fiche, et qui ne tenait pas
+
+- **« Leur documentation est nette » sur `authorized`.** Elle se contredit : le
+  guide écrit « Paiement autorisé (pré-capture carte) — ✅ Traiter comme
+  `succeeded` », la référence d'API décrit une réservation « to pay later the
+  transaction ». Le code ne change pas — `EN_ATTENTE`, la lecture prudente, que
+  la fiche `afrotools` a fini par adopter elle aussi — mais le commentaire dit
+  maintenant que c'est un choix contre l'avis de leur guide.
+- **« Mesuré par `afrotools` en production »**, deux fois : le `403` au corps
+  HTML du pare-feu d'AWS, et le format d'horodatage. Les fiches disent l'un sans
+  dire l'avoir mesuré, l'autre « *observed live* » sans dire où. Écrit comme lu.
+- **« `reconcilier` achète du temps avec ce montant »**, dans l'en-tête de
+  `scripts/bac-a-sable-bictorys.mjs`. La 0.24.4 avait retiré la même phrase de
+  trois fichiers ; celui-ci, le quatrième, lui avait échappé.
+- **« 9 schémas sur 157 portent `verified` », et le README d'`afrotools` qui
+  promettait le contraire.** Il ne le promet plus. Mesuré le 5 décembre 2026 :
+  28 sur 184, dont `create_charge` et `webhook_payment_completed` de Bictorys,
+  vérifiés en production le 24 octobre.
+
+### Outillage
+
+`npm audit fix`, sans `--force` : `vite` 7.3.6 → 7.3.8, `source-map-js` 1.2.1
+→ 1.3.0. Dix vulnérabilités avant, huit après, toutes dans les dépendances de
+développement — le paquet publié n'en emporte aucune.
+
+Restent sept qui demandent vitest 5 et prisma 7, deux versions majeures, et
+prisma touche Ndank App. Plus une, basse, dans esbuild : `tsup` 8.5.1 le tient
+en 0.27, et elle ne concerne que le serveur de développement d'esbuild sous
+Windows, que ce dépôt n'emploie pas.
+
+### Ce qui reste ouvert
+
+**`npm run bac-a-sable-bictorys` n'a pas été rejoué** : les clés de bac à sable
+n'étaient pas dans l'environnement. La relecture d'état avec la clé publique est
+donc vérifiée contre des faux et contre la documentation, pas contre l'API. Et la
+liste blanche d'IP ne se vérifiera qu'en production.
+
+### La fiche de cette version
+
+| | |
+|---|---|
+| **Périmètre** | La bombe de `lomi.test.ts` et toutes ses semblables ; les treize commits Bictorys d'`afrotools`, lus en diff ; chaque citation d'`afrotools` dans le dépôt ; `npm audit fix` sans version majeure ; ce que reçoit Ndank App. |
+| **Matière brute** | Les diffs de `specs/payment/bictorys/*`, puis le HTML brut de `docs.bictorys.com` (intégration, adresse IP privée, référence de `createcharge`), lu le 5 décembre 2026. |
+| **Mode opératoire** | `git diff` ; vitest fichier par fichier, chaque nouveau test rejoué contre l'ancien code ; suite complète une seule fois ; `tsc` ; `dist-a-jour` ; `epreuve-paquet` ; un appel réel depuis Ndank App par le nom du paquet. |
+| **Preuve** | Mesuré le 5 décembre 2026 : 829 tests sur 829, typecheck vert, paquet à jour, 34 chemins chargés en ESM et en CJS, Ndank App typé et servi par le nouveau `dist`. **Manque** : le bac à sable Bictorys. |
+
+---
+
 ## 0.24.5
 
 ### Retiré — une citation attribuée à Wave qui ne venait pas de Wave
