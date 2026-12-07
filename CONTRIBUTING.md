@@ -264,6 +264,21 @@ compare son code à un `.d.ts` où votre champ n'existe pas encore.
 geste. C'est quand on reconstruit puis qu'on modifie encore que le piège se
 referme.
 
+**Si vous touchez au niveau 2** — `src/prisma/` ou le schéma —, deux épreuves
+de plus, que la CI joue aussi :
+
+```sh
+npm run epreuve-prisma   # un client Prisma 7 accepté par les types
+npm run epreuve-base     # le niveau 2 contre un vrai PostgreSQL, Prisma 6 et 7
+```
+
+La seconde demande Docker et deux minutes. Elle existe parce que les tests du
+niveau 2 tournent contre un faux client, qui accepte ce que Prisma refuse : le
+6 décembre 2026, sa première exécution a trouvé trois requêtes qui passaient
+tous les tests depuis la 0.13.0 et que la base refusait. Une requête nouvelle
+dans `src/prisma/` va dans `scripts/epreuve-base-scenario.mjs`, sinon rien ne
+la pose jamais pour de vrai.
+
 Une remarque sur les tests, si vous travaillez sur plusieurs projets Node à la
 fois : **Vitest lance un processus par cœur.** Deux suites en parallèle ne se
 corrompent pas, elles ralentissent — et un test lent dépasse son délai, échoue,

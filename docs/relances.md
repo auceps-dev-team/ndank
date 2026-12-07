@@ -15,17 +15,20 @@ trois formes du message et livre quatre passerelles.
 import { envoiCompose } from "ndank/envoi";
 import { transporteurCourriel, transporteurSms } from "ndank/envoi/registre";
 
+const resend = {
+  cleApi: process.env.RESEND_CLE_API,
+  expediteur: "Baobart <no-reply@baobart.ci>",
+};
+const twilio = {
+  sid: process.env.TWILIO_SID,
+  jeton: process.env.TWILIO_JETON,
+  expediteur: process.env.TWILIO_EXPEDITEUR,
+  indicatifParDefaut: "225",
+};
+
 const envoi = envoiCompose({
-  courriel: transporteurCourriel("resend", {
-    cleApi: process.env.RESEND_CLE_API,
-    expediteur: "Baobart <no-reply@baobart.ci>",
-  }),
-  sms: transporteurSms("twilio", {
-    sid: process.env.TWILIO_SID,
-    jeton: process.env.TWILIO_JETON,
-    expediteur: process.env.TWILIO_EXPEDITEUR,
-    indicatifParDefaut: "225",
-  }),
+  courriel: transporteurCourriel("resend", resend),
+  sms: transporteurSms("twilio", twilio),
 });
 ```
 
@@ -45,12 +48,18 @@ permet de démarrer avec un seul canal.
 import { verifierEnvoi } from "ndank/envoi/registre";
 
 const problemes = verifierEnvoi({
-  courriel: { passerelle: "resend", identifiants: process.env },
-  sms: { passerelle: "twilio", identifiants: process.env },
+  courriel: { passerelle: "resend", identifiants: resend },
+  sms: { passerelle: "twilio", identifiants: twilio },
 });
 
 if (problemes.length > 0) throw new Error(problemes.join("\n"));
 ```
+
+Les mêmes objets que plus haut, pas `process.env` : le registre attend
+`cleApi`, et l'environnement porte `RESEND_CLE_API`. Cet exemple lui passait
+`process.env` tel quel jusqu'à la 0.28.0 — mesuré le 6 décembre 2026, une
+configuration complète y était déclarée vide, et l'application refusait de
+démarrer.
 
 Cette vérification compte plus que celle des paiements, et la différence tient
 à la façon dont les deux pannes se manifestent.
@@ -289,11 +298,18 @@ D'où un décorateur, et non une option de l'adaptateur Android.
 import { limiter } from "ndank/envoi/limite";
 import { transporteurSms } from "ndank/envoi/registre";
 
-const sms = limiter(transporteurSms("passerelle-android", process.env), {
-  parMinute: 10,
-  parJour: 300,
-  surRefus: ({ envoyesAujourdhui, plafond }) => alerter(envoyesAujourdhui, plafond),
-});
+const sms = limiter(
+  transporteurSms("passerelle-android", {
+    base: process.env.SMS_BASE,
+    utilisateur: process.env.SMS_UTILISATEUR,
+    motDePasse: process.env.SMS_MOT_DE_PASSE,
+  }),
+  {
+    parMinute: 10,
+    parJour: 300,
+    surRefus: ({ envoyesAujourdhui, plafond }) => alerter(envoyesAujourdhui, plafond),
+  },
+);
 ```
 
 Il se substitue au transporteur partout : même nom, même canal, même

@@ -36,9 +36,20 @@ import {
  * traduction de statut.
  *
  *     const envoi = envoiCompose({
- *       courriel: transporteurCourriel("resend", process.env),
- *       sms: transporteurSms("twilio", process.env),
+ *       courriel: transporteurCourriel("resend", {
+ *         cleApi: process.env.RESEND_CLE_API,
+ *         expediteur: process.env.RESEND_EXPEDITEUR,
+ *       }),
+ *       sms: transporteurSms("twilio", {
+ *         sid: process.env.TWILIO_SID,
+ *         jeton: process.env.TWILIO_JETON,
+ *         expediteur: process.env.TWILIO_EXPEDITEUR,
+ *       }),
  *     });
+ *
+ * Des champs nommés, jamais `process.env` tel quel : le registre attend
+ * `cleApi`, l'environnement porte `RESEND_CLE_API`. Cet exemple faisait
+ * l'inverse jusqu'à la 0.28.0, et déclarait vide une configuration complète.
  *
  * ════════════════════════════════════════════════════════════════════════════
  * UNE CONFIGURATION INCOMPLÈTE ÉCHOUE ICI, PAS À TROIS HEURES DU MATIN

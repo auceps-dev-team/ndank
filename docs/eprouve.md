@@ -11,7 +11,7 @@
 **Le paquet n'est pas publié sur npm, et il ne le sera pas avant que cette liste
 soit vide.**
 
-961 tests passent — mesuré le 5 décembre 2026, 42 fichiers, zéro échec. Entre
+971 tests passent — mesuré le 7 décembre 2026, 43 fichiers, zéro échec. Entre
 le 17 novembre et ce jour-là, l'un d'eux échouait sans que le code ait changé :
 une fixture recopiée d'une vraie réponse portait une date d'expiration, et
 l'horloge l'avait dépassée (voir la 0.25.0). Ils
@@ -39,6 +39,19 @@ schéma à un vrai PostgreSQL (Prisma 6.19.3, branche `Ndank-Baobart-Test`).
       `bilan()` dépend pour distinguer une passerelle SMS morte d'échecs
       dispersés — si elle avait rendu zéro en silence, l'alerte n'aurait jamais
       sonné.
+
+      **Ce relevé portait sur la clause, et il reste vrai. La fonction qui
+      l'emploie, non.** Mesuré le 6 décembre 2026 contre un vrai PostgreSQL,
+      Prisma 6.19.3 comme 7.10.1 : `signauxPrisma().envois()` levait. Elle
+      interrogeait les canaux en majuscules — `"SMS"` — quand l'énumération
+      `Canal` du schéma, en minuscules depuis sa création en 0.4.0, et le
+      journal les écrivent en minuscules. `has: "SMS"` était refusé
+      (« Expected Canal »), et le filtre
+      JSON, s'il avait été atteint, aurait comparé `"SMS"` à `"sms"` : zéro.
+      L'alerte n'a donc jamais pu sonner, de la 0.13.0 à la 0.28.0 — corrigé en
+      0.28.1, avec `signaturesRefusees` et `compterRelances`, et c'est
+      désormais `npm run epreuve-base` qui le vérifie à chaque passage de la
+      CI.
 - [x] **`$transaction`.** Le piège du client transactionnel était corrigé contre
       un faux, qui ne reproduit pas l'isolation.
       → `interventions.ensemble` est bien branché sur `prisma.$transaction`,

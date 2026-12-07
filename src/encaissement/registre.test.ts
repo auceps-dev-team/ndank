@@ -39,6 +39,29 @@ describe("la configuration d'un fournisseur", () => {
     expect(champsManquants("paystack", { cleSecrete: "sk_test_x" })).toEqual([]);
   });
 
+  it("lit des champs nommés, pas les noms de l'environnement", () => {
+    // L'exemple de `docs/encaissement.md`, tel quel : `MTN_CLE_ABONNEMENT` vide.
+    expect(
+      champsManquants("mtn", {
+        utilisateurApi: "u",
+        cleApi: "k",
+        cleAbonnement: "",
+        environnement: "sandbox",
+      }),
+    ).toEqual(["cleAbonnement"]);
+
+    // Ce que cet exemple disait jusqu'à la 0.28.0 : `process.env` tel quel. Un
+    // environnement complet, nommé comme `.env.example`, n'y remplit rien.
+    expect(
+      champsManquants("mtn", {
+        MTN_UTILISATEUR_API: "u",
+        MTN_CLE_API: "k",
+        MTN_CLE_ABONNEMENT: "a",
+        MTN_ENVIRONNEMENT: "sandbox",
+      }),
+    ).toEqual(["utilisateurApi", "cleApi", "cleAbonnement", "environnement"]);
+  });
+
   it("refuse un nom qu'il ne connaît pas, et dit lesquels il connaît", () => {
     expect(() => fournisseur("stripe" as never, {}, RIEN)).toThrow(FournisseurInconnu);
 

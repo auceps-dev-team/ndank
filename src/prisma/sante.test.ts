@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import type { Battements, Trace } from "../battement";
@@ -6,6 +7,24 @@ import type { ClientNdank } from "./client";
 import { signauxPrisma } from "./sante";
 
 const PROJET = "prj-1";
+
+/**
+ * Les valeurs de l'énumération `Canal`, lues dans le schéma livré.
+ *
+ * Le faux client accepte n'importe quelle chaîne ; Prisma, non. Jusqu'à la
+ * 0.28.0 ces tests vérifiaient `"COURRIEL"` — la valeur que le code envoyait,
+ * et que le vrai Prisma refusait. Comparer au schéma, et non à ce qu'on croit,
+ * est ce qui l'aurait attrapé.
+ */
+const VALEURS_CANAL: readonly string[] = (() => {
+  const schema = readFileSync(new URL("../../prisma/schema.prisma", import.meta.url), "utf8");
+  const corps = /enum Canal \{([^}]*)\}/.exec(schema)?.[1] ?? "";
+  return corps
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !l.startsWith("//"))
+    .map((l) => l.split(/\s+/)[0]!);
+})();
 const MAINTENANT = new Date("2026-02-09T06:00:00Z");
 const DEPUIS = new Date("2026-02-08T06:00:00Z");
 
@@ -103,12 +122,29 @@ describe("les envois, lus dans deux tables et non dans une", () => {
 
     await s.envois!(DEPUIS, MAINTENANT);
 
+    // En minuscules : c'est ce que `journalPrisma` écrit dans `detail.canal`.
     const evenements = f.appels.filter((a) => a.table === "evenement");
     expect(evenements[0]!.args.where.type).toBe("envoi.echoue");
     expect(evenements[0]!.args.where.detail).toEqual({
       path: ["canal"],
-      equals: "COURRIEL",
+      equals: "courriel",
     });
+  });
+
+  it("n'emploie que des canaux que l'énumération du schéma connaît", async () => {
+    // Le témoin d'abord : sans lui, un schéma mal lu laisserait tout passer.
+    expect(VALEURS_CANAL).toEqual(["courriel", "sms", "push"]);
+
+    const f = fauxClient();
+    const s = signauxPrisma(f.client, battements(), { projetId: PROJET });
+
+    await s.envois!(DEPUIS, MAINTENANT);
+
+    const valeurs = f.appels
+      .filter((a) => a.table === "relance")
+      .map((a) => a.args.where.canaux.has);
+    expect(valeurs).toHaveLength(3);
+    for (const v of valeurs) expect(VALEURS_CANAL).toContain(v);
   });
 
   it("borne les deux comptages sur la même fenêtre", async () => {
@@ -143,7 +179,9 @@ describe("les envois, lus dans deux tables et non dans une", () => {
     expect((await s.envois!(DEPUIS, MAINTENANT))[0]!.canal).toBe("push");
   });
 
-  it("n'interroge que les canaux qu'on lui donne", async () => {
+  it("n'interroge que les canaux qu'on lui donne, quelle que soit leur casse", async () => {
+    // `"SMS"` est ce qu'un hôte écrivait d'après l'ancienne valeur par défaut ;
+    // il doit continuer de marcher.
     const f = fauxClient();
     const s = signauxPrisma(f.client, battements(), {
       projetId: PROJET,
@@ -152,7 +190,9 @@ describe("les envois, lus dans deux tables et non dans une", () => {
 
     await s.envois!(DEPUIS, MAINTENANT);
 
-    expect(f.appels.filter((a) => a.table === "relance")).toHaveLength(1);
+    const relances = f.appels.filter((a) => a.table === "relance");
+    expect(relances).toHaveLength(1);
+    expect(relances[0]!.args.where.canaux).toEqual({ has: "sms" });
   });
 });
 
@@ -183,16 +223,32 @@ describe("les paiements non comptés", () => {
 });
 
 describe("les signatures refusées", () => {
-  it("compte les webhooks rejetés de la période", async () => {
-    const f = fauxClient({ webhookRecu: [7] });
+  it("compte les webhooks rejetés de la période, dans le journal du projet", async () => {
+    const f = fauxClient({ evenement: [7] });
     const s = signauxPrisma(f.client, battements(), { projetId: PROJET });
 
     expect(await s.signaturesRefusees!(DEPUIS)).toBe(7);
+    expect(f.appels[0]!.table).toBe("evenement");
     expect(f.appels[0]!.args.where).toEqual({
       projetId: PROJET,
-      signatureValide: false,
-      recuLe: { gte: DEPUIS },
+      type: "webhook.SIGNATURE",
+      quandLe: { gte: DEPUIS },
     });
+  });
+
+  it("ne cherche pas le projet dans WebhookRecu, qui n'a pas cette colonne", async () => {
+    // Ce que la requête faisait jusqu'à la 0.28.0, et que Prisma refusait :
+    // « Unknown argument `projetId` ». Le schéma fait foi.
+    const schema = readFileSync(new URL("../../prisma/schema.prisma", import.meta.url), "utf8");
+    const modele = /model WebhookRecu \{([^}]*)\}/.exec(schema)?.[1] ?? "";
+    expect(modele).toContain("signatureValide");
+    expect(modele).not.toMatch(/^\s*projetId\s/m);
+
+    const f = fauxClient();
+    const s = signauxPrisma(f.client, battements(), { projetId: PROJET });
+    await s.signaturesRefusees!(DEPUIS);
+
+    expect(f.appels.filter((a) => a.table === "webhookRecu")).toHaveLength(0);
   });
 });
 
@@ -248,9 +304,9 @@ describe("branchés sur le bilan, d'un bout à l'autre", () => {
   it("rend une page entière de phrases lisibles", async () => {
     const f = fauxClient({
       relance: [40, 0, 0],
-      evenement: [2, 30, 0],
+      // Trois canaux pour les envois, puis les signatures refusées.
+      evenement: [2, 30, 0, 5],
       versement: [1],
-      webhookRecu: [5],
     });
     const s = signauxPrisma(
       f.client,

@@ -105,7 +105,11 @@ const dormir = (ms: number): Promise<void> =>
  *
  * ```ts
  * const sms = limiter(
- *   transporteurSms("passerelle-android", process.env),
+ *   transporteurSms("passerelle-android", {
+ *     base: process.env.SMS_BASE,
+ *     utilisateur: process.env.SMS_UTILISATEUR,
+ *     motDePasse: process.env.SMS_MOT_DE_PASSE,
+ *   }),
  *   { parMinute: 10, parJour: 300 },
  * );
  * ```

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { ajouterJours, cleDeCycle, cycleApresPaiement } from "../cycle";
@@ -214,7 +215,8 @@ function fauxClient(
     },
 
     relance: {
-      async count() {
+      async count(args) {
+        noter("relance", "count", args);
         return 0;
       },
       async createMany(args) {
@@ -993,6 +995,33 @@ function versement(
     ...sur,
   };
 }
+
+describe("les relances comptées, pour le tableau de bord", () => {
+  it("n'emploie que des canaux que l'énumération du schéma connaît", async () => {
+    // `canal.toUpperCase()` jusqu'à la 0.28.0 : le faux client l'acceptait, le
+    // vrai Prisma répondait « Expected Canal », et la route de l'argent, qui
+    // attend cette requête dans un `Promise.all`, tombait tout entière.
+    const schema = readFileSync(new URL("../../prisma/schema.prisma", import.meta.url), "utf8");
+    const valeurs = (/enum Canal \{([^}]*)\}/.exec(schema)?.[1] ?? "")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l !== "" && !l.startsWith("//"))
+      .map((l) => l.split(/\s+/)[0]!);
+    expect(valeurs).toEqual(["courriel", "sms", "push"]);
+
+    const f = fauxClient();
+    const p = portsPrisma(f.client, { projetId: PROJET });
+
+    const comptes = await p.tableau.compterRelances!(DEPART, ajouterJours(DEPART, 30));
+
+    const envoyes = f.appels
+      .filter((a) => a.table === "relance" && a.methode === "count")
+      .map((a) => a.args.where.canaux.has);
+    expect(envoyes).toHaveLength(3);
+    for (const v of envoyes) expect(valeurs).toContain(v);
+    expect(Object.keys(comptes).sort()).toEqual(["courriel", "push", "sms"]);
+  });
+});
 
 describe("les versements, pour le tableau de bord", () => {
   it("les rend du plus récent au plus ancien, par date de création", async () => {

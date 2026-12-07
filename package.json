@@ -1,6 +1,6 @@
 {
   "name": "ndank",
-  "version": "0.28.0",
+  "version": "0.28.1",
   "description": "Abonnements par mobile money, sans carte bancaire.",
   "type": "module",
   "main": "./dist/moteur.cjs",
@@ -499,6 +499,7 @@
     "typecheck": "tsc --noEmit",
     "schema": "node scripts/schema.mjs",
     "epreuve-prisma": "npm run build && node scripts/epreuve-prisma.mjs",
+    "epreuve-base": "npm run build && node scripts/epreuve-base.mjs",
     "verifier": "npm run typecheck && npm run test && npm run build",
     "livrable": "node scripts/dist-a-jour.mjs",
     "prepack": "npm run build",

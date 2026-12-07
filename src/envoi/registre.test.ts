@@ -169,6 +169,30 @@ describe("la vérification au démarrage", () => {
       verifierEnvoi({ sms: { passerelle: "nexmo", identifiants: {} } })[0],
     ).toContain("inconnue");
   });
+
+  it("rend la phrase que cite docs/sms.md, au caractère près", () => {
+    // `SMS_UTILISATEUR` et `SMS_MOT_DE_PASSE` absents de l'environnement.
+    expect(
+      verifierEnvoi({
+        sms: {
+          passerelle: "passerelle-android",
+          identifiants: { base: "https://api.sms-gate.app", utilisateur: undefined, motDePasse: undefined },
+        },
+      }),
+    ).toEqual(["sms : passerelle-android — utilisateur, motDePasse manque(nt)."]);
+  });
+
+  it("déclare vide un environnement passé tel quel, même complet", () => {
+    // Les exemples de la documentation le faisaient jusqu'à la 0.28.0.
+    expect(
+      verifierEnvoi({
+        courriel: {
+          passerelle: "resend",
+          identifiants: { RESEND_CLE_API: "re_x", RESEND_EXPEDITEUR: "a@b.ci" },
+        },
+      }),
+    ).toEqual(["courriel : resend — cleApi, expediteur manque(nt)."]);
+  });
 });
 
 describe("le catalogue", () => {

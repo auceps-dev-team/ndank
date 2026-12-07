@@ -14,9 +14,14 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      # v7 et non v4 : les v4 tournaient sous Node 20, que GitHub déprécie, et
+      # la CI le signalait à chaque passage. Lu le 6 décembre 2026 dans leurs
+      # `action.yml` : `node24` pour les deux v7. Aucune rupture de v5 à v7 ne
+      # touche ce fichier — ni `pull_request_target`, ni publication, et le
+      # cache npm était déjà déclaré.
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -56,3 +61,10 @@ jobs:
       # nom du paquet — donc depuis `dist/`, après la construction. Et un
       # témoin qui doit échouer, pour que le contrôle prouve qu'il mord.
       - run: node scripts/epreuve-prisma.mjs
+
+      # Le niveau 2 contre un vrai PostgreSQL, dans Docker, sous Prisma 6 et
+      # sous Prisma 7. Les tests tournent contre un faux client, qui accepte ce
+      # que Prisma refuse : la première fois que ce scénario a tourné, le
+      # 6 décembre 2026, trois requêtes passaient tous les tests et échouaient
+      # contre la base. Deux minutes de plus, et la seule étape qui le voie.
+      - run: node scripts/epreuve-base.mjs

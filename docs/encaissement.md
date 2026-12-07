@@ -16,8 +16,8 @@ l'hôte, chez le fournisseur que l'hôte a choisi.
 import { fournisseur } from "ndank/encaissement/registre";
 
 const encaissement = fournisseur("flutterwave", {
-  cleSecrete: process.env.FLW_CLE,
-  secretWebhook: process.env.FLW_WEBHOOK,
+  cleSecrete: process.env.FLUTTERWAVE_CLE_SECRETE,
+  secretWebhook: process.env.FLUTTERWAVE_SECRET_WEBHOOK,
 });
 ```
 
@@ -36,8 +36,19 @@ Une configuration incomplète échoue au démarrage, pas en production :
 ```ts
 import { champsManquants } from "ndank/encaissement/registre";
 
-champsManquants("mtn", process.env); // ["cleAbonnement"] — et on refuse de démarrer
+champsManquants("mtn", {
+  utilisateurApi: process.env.MTN_UTILISATEUR_API,
+  cleApi: process.env.MTN_CLE_API,
+  cleAbonnement: process.env.MTN_CLE_ABONNEMENT,   // vide
+  environnement: process.env.MTN_ENVIRONNEMENT,
+});
+// → ["cleAbonnement"] — et on refuse de démarrer
 ```
+
+Le registre lit des champs nommés — `cleAbonnement`, pas `MTN_CLE_ABONNEMENT`.
+Cet exemple lui passait `process.env` tel quel jusqu'à la 0.28.0 : mesuré le
+6 décembre 2026, un environnement complet y était déclaré vide, les quatre
+champs manquants, et l'application refusait de démarrer.
 
 Sans cela, une clé absente part dans un en-tête vide, le fournisseur répond 401,
 et le message parle d'autorisation — jamais de la ligne manquante.

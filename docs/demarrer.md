@@ -90,6 +90,15 @@ nos modèles et le fait compiler contre le paquet construit, à chaque
 vérification. Comment construire ce client — l'adaptateur de pilote,
 `prisma.config.ts` —, c'est le guide de Prisma qui le dit, pas Ndank.
 
+Et il tourne : `npm run epreuve-base` pousse le schéma dans un vrai
+PostgreSQL et y joue la souscription, le passage quotidien, le paiement manuel
+en transaction, le tableau de bord, le journal et les signaux — sous Prisma 6
+avec `prisma-client-js`, sous Prisma 7 avec `prisma-client` et
+`@prisma/adapter-pg`. Mesuré le 7 décembre 2026 : trente et une étapes, mêmes
+résultats sous les deux versions. Ce que l'épreuve ne voit pas : les délais de
+connexion de l'adaptateur sous charge, qui changent avec Prisma 7 d'après son
+guide ; cela se voit chez vous.
+
 ```sh
 # les dix modèles à ajouter à la suite des vôtres
 cat node_modules/ndank/prisma/schema.prisma

@@ -26,11 +26,25 @@ import type { ClientNdank } from "./client";
 
 export interface ReglagesSignaux {
   projetId: string;
-  /** Les canaux qu'on interroge. Ceux que l'hôte a réellement branchés. */
+  /**
+   * Les canaux qu'on interroge. Ceux que l'hôte a réellement branchés.
+   * La casse est indifférente : `"SMS"` vaut `"sms"`.
+   */
   canaux?: readonly string[];
 }
 
-const CANAUX = ["COURRIEL", "SMS", "PUSH"] as const;
+/**
+ * En minuscules, comme l'énumération `Canal` du schéma et comme ce que le
+ * journal écrit dans `detail.canal`.
+ *
+ * Ils étaient en majuscules jusqu'à la 0.28.0. Mesuré le 6 décembre 2026
+ * contre un vrai PostgreSQL, Prisma 6 comme Prisma 7 : `has: "SMS"` lève
+ * « Invalid value for argument `has`. Expected Canal. » — et `envois()` avec.
+ * Le bilan de santé affichait donc « Impossible de vérifier : ENVOIS » chez
+ * tout hôte du niveau 2, et l'alerte « canal mort » ne pouvait jamais partir.
+ * Le faux client des tests acceptait n'importe quelle chaîne.
+ */
+const CANAUX = ["courriel", "sms", "push"] as const;
 
 /**
  * Branche les signaux sur une base Prisma.
@@ -44,7 +58,7 @@ export function signauxPrisma(
   reglages: ReglagesSignaux,
 ): Signaux {
   const { projetId } = reglages;
-  const canaux = reglages.canaux ?? CANAUX;
+  const canaux = (reglages.canaux ?? CANAUX).map((c) => c.toLowerCase());
 
   return {
     battements,
@@ -102,9 +116,22 @@ export function signauxPrisma(
       });
     },
 
+    /**
+     * Les webhooks refusés pour leur signature, comptés dans le journal.
+     *
+     * Dans `Evenement` et non dans `WebhookRecu` : cette table-là n'a pas de
+     * `projetId`. Jusqu'à la 0.28.0 la requête filtrait pourtant dessus, et
+     * Prisma la refusait — « Unknown argument `projetId` », mesuré le
+     * 6 décembre 2026 contre un vrai PostgreSQL, Prisma 6 comme Prisma 7.
+     *
+     * Le gestionnaire de webhooks raconte `SIGNATURE` exactement quand la
+     * signature est refusée (`signatureValide: false`), et `journalPrisma` en
+     * fait un `webhook.SIGNATURE` cloisonné par projet. Aucune colonne à
+     * ajouter, donc aucune migration à demander aux hôtes.
+     */
     async signaturesRefusees(depuis: Date): Promise<number> {
-      return client.webhookRecu.count({
-        where: { projetId, signatureValide: false, recuLe: { gte: depuis } },
+      return client.evenement.count({
+        where: { projetId, type: "webhook.SIGNATURE", quandLe: { gte: depuis } },
       });
     },
 
@@ -127,13 +154,9 @@ export function signauxPrisma(
 /** Le nom du canal tel qu'on le dit dans une phrase. */
 function libelle(canal: string): string {
   switch (canal) {
-    case "COURRIEL":
-      return "courriel";
-    case "SMS":
+    case "sms":
       return "SMS";
-    case "PUSH":
-      return "push";
     default:
-      return canal.toLowerCase();
+      return canal;
   }
 }

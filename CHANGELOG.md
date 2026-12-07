@@ -6,6 +6,108 @@ le reste.
 
 ---
 
+## 0.28.1
+
+Une épreuve contre un vrai PostgreSQL, et ce qu'elle a trouvé à sa première
+exécution : trois requêtes du niveau 2 que la base refusait, sous Prisma 6 comme
+sous Prisma 7, et qui passaient tous les tests depuis la 0.13.0. Et six exemples
+de la documentation qui, recopiés, empêchaient une application correctement
+configurée de démarrer.
+
+### Corrigé — trois requêtes du niveau 2 que la base refusait
+
+Mesuré le 6 décembre 2026, Prisma 6.19.3 et 7.10.1, mêmes messages :
+
+| Requête | Ce que Prisma répondait | Ce que l'hôte voyait |
+|---|---|---|
+| `tableau.compterRelances` | « Invalid value for argument `has`. Expected Canal. » | toute la route de l'argent du tableau de bord en erreur : elle attend cette requête dans un `Promise.all` |
+| `signauxPrisma().envois` | la même | « Impossible de vérifier : ENVOIS » au bilan de santé, et l'alerte « canal mort » muette |
+| `signauxPrisma().signaturesRefusees` | « Unknown argument `projetId` » | « Impossible de vérifier : SIGNATURES_REFUSEES », et l'alerte muette |
+
+Les deux premières envoyaient les canaux en majuscules ; l'énumération `Canal`
+est en minuscules depuis sa création, en 0.4.0. La troisième filtrait
+`WebhookRecu` sur un `projetId` que ce modèle n'a pas : elle compte désormais
+les `webhook.SIGNATURE` du journal, que `journalPrisma` cloisonne par projet et
+que le gestionnaire écrit exactement quand `signatureValide` est faux. **Aucune
+colonne ajoutée, aucune migration à faire.** `canaux` dans `ReglagesSignaux`
+accepte les deux casses : un hôte qui écrivait `["SMS"]` n'a rien à changer.
+
+Pourquoi rien ne l'avait vu : le faux client des tests accepte n'importe quelle
+chaîne, et ses tests vérifiaient `"COURRIEL"` — la valeur fautive ; le type
+`ClientNdank` est délibérément lâche, donc `tsc` et `epreuve-prisma` ne
+voyaient rien non plus. Les tests comparent maintenant les valeurs envoyées à
+l'énumération **lue dans le schéma**, et vérifient que `WebhookRecu` n'est pas
+interrogé ; rejoués contre l'ancien code, sept échouent.
+
+`docs/eprouve.md` cochait « le filtre JSON de `signauxPrisma` » d'après un
+relevé du 4 septembre dans Baobart. Ce relevé portait sur la clause et reste
+vrai ; la fonction qui l'emploie ne l'était pas. La page le dit désormais.
+
+### Corrigé — `process.env` passé tel quel au registre
+
+Six exemples, dans `docs/encaissement.md`, `docs/relances.md`, `docs/sms.md` et
+deux commentaires du code, passaient `process.env` au registre. Le registre
+attend des champs nommés — `cleApi` —, l'environnement porte `RESEND_CLE_API`.
+Mesuré le 6 décembre 2026 : un environnement complet, nommé comme
+`.env.example`, y est déclaré vide — `champsManquants("mtn", …)` rend les quatre
+champs, et non `["cleAbonnement"]` comme l'exemple le promettait. Faux depuis la
+0.6.0 : les champs s'appelaient déjà `sid`, et le même commit écrivait
+`TWILIO_SID` dans `.env.example`. Les exemples construisent maintenant l'objet,
+et un test refuse toute ligne qui passerait `process.env` tel quel.
+
+### Corrigé — `.env.example` ne nommait pas trois intégrations branchées
+
+lomi., Bictorys et la passerelle Android y manquaient — relevé en 0.26.0, pas
+corrigé alors. Un test vérifie désormais que chaque champ requis de chaque
+fournisseur et de chaque passerelle y a sa ligne, selon la convention du
+fichier (`cleSecrete` → `LOMI_CLE_SECRETE`). Avant correction, il nommait les
+huit absentes.
+
+### Ajouté — `npm run epreuve-base`, et dans la CI
+
+Un PostgreSQL jetable dans Docker ; pour chaque version de Prisma que le dépôt
+valide, un projet créé par `mkdtemp` qui installe Ndank par son nom ; le schéma
+poussé ; puis un même scénario de trente et une étapes — souscription, passage
+quotidien, paiement manuel dans un vrai `$transaction`, gestes, tableau de
+bord, journal, signaux. Prisma 6 avec `prisma-client-js`, Prisma 7 avec
+`prisma-client` et `@prisma/adapter-pg`. Mesuré le 7 décembre 2026 : trente et
+une étapes passées, résultats identiques sous les deux versions, identifiants
+et horodatages du jour mis à part.
+
+### Changé — `actions/checkout` et `actions/setup-node` en v7
+
+Les v4 tournaient sous Node 20, que GitHub déprécie. Lu le 6 décembre 2026 dans
+leurs `action.yml` : `node24` pour les deux v7. Leurs notes de version, de la v5
+à la v7, ne touchent rien de ce que la CI emploie.
+
+### Ce qui reste ouvert
+
+- **La CI n'a pas encore tourné** avec les actions v7 ni avec `epreuve-base` :
+  elle ne tourne qu'au push. En particulier, que le Node 22 de la CI charge le
+  client TypeScript de Prisma 7 n'est pas mesuré — le script le vérifie et
+  s'arrête en le disant, plutôt qu'au milieu du scénario.
+- **Le scénario ne pose pas toutes les requêtes** : `clore` et
+  `battements.echouer`, entre autres, n'y passent pas. Une requête qui n'y est
+  pas n'est vérifiée que contre le faux client.
+- **Baobart n'a pas été vérifié** : s'il emploie `signauxPrisma` ou la route de
+  l'argent, il a vécu ces trois erreurs ; la recherche dans son dépôt a dépassé
+  son délai.
+- **Une question, pas un défaut** : `statistiques` mesure le retard d'un
+  paiement à `compteLe`, que `versementManuel` pose à l'instant de la saisie.
+  Un paiement reçu à l'heure mais saisi en retard compte donc ce retard à
+  l'abonné. Lu dans le code ; pas tranché.
+
+### La fiche de cette version
+
+| | |
+|---|---|
+| **Périmètre** | Ce qui ne demande aucune clé : `.env.example` comparé à ce que le code exige, et non seulement les deux clés relevées ; l'avertissement Node 20 de la CI, d'après ce que les actions déclarent ; le niveau 2 contre une vraie base, sous les deux Prisma ; ce qu'en reçoit l'hôte. |
+| **Matière brute** | Les champs que déclarent les registres et le comportement mesuré de `champsManquants` et `verifierEnvoi` ; les `action.yml` et notes de version des deux actions, lus par l'API GitHub ; un vrai PostgreSQL, avant toute correction. |
+| **Mode opératoire** | Chaque nouveau test vu échouer contre l'ancien code avant de passer ; l'historique (`git log -S`) pour dater chaque défaut et chercher ce qui aurait pu le rendre juste ; le même scénario sous les deux Prisma ; suite complète une seule fois ; `tsc` ; `schema` ; `epreuve-paquet` ; `epreuve-prisma` ; `epreuve-base`. |
+| **Preuve** | Mesuré le 7 décembre 2026 : 971 tests sur 971 dans 43 fichiers ; `tsc` vert ; modèles valides sous Prisma 7.10.1 et 6.19.3 ; 34 chemins en ESM et en CJS ; `epreuve-prisma` et son témoin ; `epreuve-base`, trente et une étapes identiques sous les deux versions, après en avoir vu quatre échouer la veille. **Manque** : la CI, qui ne tournera qu'au push. |
+
+---
+
 ## 0.28.0
 
 Deux montées majeures d'outillage — Vitest 3 → 5, Prisma 6 → 7 — et une

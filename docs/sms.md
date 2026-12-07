@@ -120,24 +120,31 @@ Cinq choses, et la quatrième est celle qu'on découvre trop tard.
    jour :
 
    ```ts
+   const android = {
+     base: process.env.SMS_BASE,
+     utilisateur: process.env.SMS_UTILISATEUR,
+     motDePasse: process.env.SMS_MOT_DE_PASSE,
+   };
+
    verifierEnvoi({
-     sms: { passerelle: "passerelle-android", identifiants: process.env },
+     sms: { passerelle: "passerelle-android", identifiants: android },
    });
+   // SMS_UTILISATEUR et SMS_MOT_DE_PASSE absents :
    // → ["sms : passerelle-android — utilisateur, motDePasse manque(nt)."]
    ```
+
+   Un objet aux champs nommés, pas `process.env` : cet exemple le passait tel
+   quel jusqu'à la 0.28.0, et une configuration complète y était déclarée
+   vide — `base`, `utilisateur` et `motDePasse` manquants.
 
 ```ts
 import { transporteurSms } from "ndank/envoi/registre";
 import { limiter } from "ndank/envoi/limite";
 
-const sms = limiter(
-  transporteurSms("passerelle-android", {
-    base: process.env.SMS_BASE,
-    utilisateur: process.env.SMS_UTILISATEUR,
-    motDePasse: process.env.SMS_MOT_DE_PASSE,
-  }),
-  { parMinute: 10, parJour: 300 },
-);
+const sms = limiter(transporteurSms("passerelle-android", android), {
+  parMinute: 10,
+  parJour: 300,
+});
 ```
 
 ## Ce que la limite règle, et ce qu'elle ne règle pas

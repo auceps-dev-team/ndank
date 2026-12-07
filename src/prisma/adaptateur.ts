@@ -676,11 +676,17 @@ export function portsPrisma(
     ): Promise<Readonly<Record<string, number>>> {
       const comptes: Record<string, number> = {};
 
+      // `has: canal` tel quel, en minuscules comme l'énumération `Canal` du
+      // schéma. Il portait `canal.toUpperCase()` jusqu'à la 0.28.0 : mesuré le
+      // 6 décembre 2026 contre un vrai PostgreSQL, Prisma 6 comme Prisma 7,
+      // « Invalid value for argument `has`. Expected Canal. » — et comme la
+      // route de l'argent attend cette requête dans un `Promise.all`, c'est
+      // toute la page de l'argent du tableau de bord qui tombait.
       for (const canal of ["courriel", "push", "sms"] as const) {
         comptes[canal] = await client.relance.count({
           where: {
             envoyeeLe: { gte: depuis, lt: jusqua },
-            canaux: { has: canal.toUpperCase() },
+            canaux: { has: canal },
             abonnement: { projetId },
           },
         });
